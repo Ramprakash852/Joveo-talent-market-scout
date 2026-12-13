@@ -29,7 +29,8 @@ def route_after_assess(state: ScoutState) -> Literal["ask_user", "plan_search", 
     rounds_left = state.get("clarification_rounds", 0) < _policy(state).max_clarification_rounds
     if state.get("needs_clarification") and rounds_left:
         return "ask_user"
-    # Clear, or out of rounds: assess_request has recorded the defaults it applied as assumptions.
+    if not state.get("request"):
+        return END  # never search without a validated request (the CLI explains the stop)
     return "plan_search"
 
 

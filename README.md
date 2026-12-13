@@ -4,9 +4,9 @@ A human-in-the-loop AI agent, built with **LangGraph** and **LangChain**, that t
 ("Data Analyst, Bangalore") into a short, evidence-backed talent market brief: how many jobs are open,
 what they pay, which skills employers ask for, and how hard the role will be to hire.
 
-> **Status: Phase 4 of 15 (foundation).** The full graph is wired as a *walking skeleton*: every node
-> and routing decision exists, and node bodies are filled in phase by phase. See
-> [docs/DECISIONS.md](docs/DECISIONS.md) for the design decisions and their trade-offs.
+> **Status: Phase 5 of 15.** Intake and the human-in-the-loop pause are real; the search, analysis and
+> brief nodes are still stubs (a *walking skeleton*: every node and routing decision exists and is filled
+> in phase by phase). See [docs/DECISIONS.md](docs/DECISIONS.md) for the design decisions and trade-offs.
 
 ## Setup
 
@@ -51,6 +51,16 @@ scout run "Data Analyst, Bangalore" --yes
 scout resume <thread>   # continue a paused or interrupted run from its checkpoint
 ```
 
+**When the request is ambiguous** ("Engineer, Texas"), the run pauses and asks at most one question
+about the role and one about the location, each with numbered options and a default. Type a number,
+your own words, or press Enter for the default ("not sure" also means "use the default"). At most two
+rounds are asked; after that the defaults apply and are listed as assumptions. You can close the
+terminal at a question and continue later with `scout resume <thread>`: the questions are read back
+from the checkpoint, not regenerated.
+
+Exit codes: `0` brief produced, `1` error, `2` usage or configuration, `3` stopped without a brief
+(e.g. a country the job data does not cover), `130` interrupted. After any stop, the run can be resumed.
+
 Planned (arrives in Phase 7): `JOBS_SOURCE=offline` replays job-API responses recorded earlier, so
 development and tests use no API quota.
 
@@ -62,7 +72,11 @@ Optional tracing: set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` in `.env`
 ```bash
 pytest          # offline: fake LLMs, no keys, no network; your shell's keys are hidden from tests
 ruff check .
+python evals/intake_eval.py   # live: checks the intake prompt on the real model (~25 free calls)
 ```
+
+Latest intake evaluation: [docs/evals/intake.md](docs/evals/intake.md) (14/14 first-round decisions,
+5/5 pause-and-resume conversations).
 
 ## Data and terms
 

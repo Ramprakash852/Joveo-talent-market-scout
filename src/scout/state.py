@@ -10,8 +10,7 @@ ScoutContext carries per-run dependencies (settings, LLM clients, job source).
 It is NOT checkpointed, which keeps API clients out of SQLite, so every
 invoke, including a resume, must pass it again.
 
-Phase 4 holds the fields used by the walking skeleton and the routing
-functions; later phases add their own fields.
+Fields are added phase by phase; each group below names the phase that uses it.
 """
 
 from __future__ import annotations
@@ -23,7 +22,7 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from scout.config import Settings
 from scout.llm import LLMBundle
-from scout.models import Funnel, Posting, RequestOverrides, RunPolicy
+from scout.models import Funnel, HiringRequest, Posting, QAPair, Question, RequestOverrides, RunPolicy
 
 
 class ScoutState(TypedDict, total=False):
@@ -35,7 +34,10 @@ class ScoutState(TypedDict, total=False):
     policy: RunPolicy  # thresholds the routing functions compare against
 
     # --- Clarification (Phase 5) ---
+    request: HiringRequest  # the validated request; set once nothing blocks the search
     needs_clarification: bool  # routing flag written by assess_request
+    pending_questions: list[Question]  # saved before pausing, so a resume never regenerates them
+    qa_log: Annotated[list[QAPair], operator.add]  # every question asked and the answer used
     clarification_rounds: int  # how many times we have paused to ask
     assumptions: Annotated[list[str], operator.add]  # every default we applied, for the run notes
     abort_reason: str | None  # set when the request cannot be served (e.g. unsupported market)

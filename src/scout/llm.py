@@ -19,7 +19,7 @@ import json
 import logging
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 import groq
@@ -139,13 +139,19 @@ class ModelChain:
 
     role: str
     models: tuple[BaseChatModel, ...]
+    # Which model actually answered each call, for run notes and evaluations (fallbacks are silent).
+    answered_by: list[str] = field(default_factory=list, compare=False)
+
+    def _answered(self, model: BaseChatModel, result: Any) -> Any:
+        self.answered_by.append(model_name(model))
+        return result
 
     def _call(self, make: Callable[[BaseChatModel], Runnable], messages: Sequence[BaseMessage]) -> Any:
         attempts: list[_Attempt] = []
         for model in self.models:
             runnable = make(model)  # outside try: a bug in our own binding code must surface
             try:
-                return runnable.invoke(list(messages))
+                return self._answered(model, runnable.invoke(list(messages)))
             except Exception as exc:  # outage, quota, network or bad output: try the next model
                 log.warning("%s: %s failed (%s)", self.role, model_name(model), type(exc).__name__)
                 attempts.append(_Attempt(model, exc))
@@ -161,7 +167,9 @@ class ModelChain:
         for attempt in bad:
             runnable = make(attempt.model)
             try:
-                return runnable.invoke([*messages, _repair_prompt(attempt.error)])
+                return self._answered(
+                    attempt.model, runnable.invoke([*messages, _repair_prompt(attempt.error)])
+                )
             except Exception as exc:
                 log.warning(
                     "%s: repair by %s failed (%s)", self.role, model_name(attempt.model), type(exc).__name__
@@ -261,9 +269,14 @@ def build_llms(settings: Settings) -> LLMBundle:
 
 def enable_llm_cache(settings: Settings) -> None:
     """Development only: identical LLM calls are answered from a local SQLite file."""
+    import warnings
+
     from langchain_community.cache import SQLiteCache  # optional dependency, imported lazily
     from langchain_core.globals import set_llm_cache
 
+    # Every cache read warns that loads()' default `allowed_objects` will change. The warning is
+    # about deserializing untrusted data; this file is local and written only by this app.
+    warnings.filterwarnings("ignore", message=r".*allowed_objects.*")
     settings.llm_cache_db.parent.mkdir(parents=True, exist_ok=True)
     set_llm_cache(SQLiteCache(database_path=str(settings.llm_cache_db)))
 

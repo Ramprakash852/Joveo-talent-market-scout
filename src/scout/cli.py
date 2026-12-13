@@ -13,15 +13,18 @@ from __future__ import annotations
 import logging
 import sys
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from functools import wraps
 from typing import Annotated, Any
 
 import typer
+from langgraph.types import Command
 from pydantic import ValidationError
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
+from rich.prompt import Prompt
 from rich.table import Table
 from rich.text import Text
 
@@ -31,12 +34,15 @@ from scout.errors import ScoutError, ThreadNotFoundError
 from scout.graph import build_graph, mermaid, open_checkpointer
 from scout.llm import build_llms, enable_llm_cache, model_name, ping
 from scout.log import configure_logging, scrub
-from scout.models import RequestOverrides
+from scout.models import HiringRequest, RequestOverrides
 from scout.state import ScoutContext, initial_state
 
 # The longest legal path is about 22 steps. A low limit turns a routing bug into a fast,
 # clear error instead of thousands of steps (LangGraph's default is far higher).
 RECURSION_LIMIT = 50
+MAX_REQUEST_CHARS = 500  # a request is a role and a place, not a pasted job description
+# Exit codes: 0 brief produced, 1 error, 2 usage or configuration, 3 stopped without a brief,
+# 130 interrupted (Ctrl+C or input closed). Every non-zero exit after a run started keeps its checkpoint.
 
 app = typer.Typer(
     help="Talent Market Scout: turn a hiring request into an evidence-backed market brief.",
@@ -51,9 +57,10 @@ log = logging.getLogger("scout.cli")
 @app.callback()
 def _force_utf8() -> None:
     # Windows consoles default to cp1252, where characters such as the rupee sign make
-    # Rich crash when output is redirected (verified). Runs before every command.
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
+    # Rich crash when output is redirected, and piped answers such as "Kraków" arrive garbled
+    # (verified). Runs before every command.
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
 
 
@@ -73,10 +80,8 @@ def friendly_errors(command: Callable[..., None]) -> Callable[..., None]:
         except ScoutError as exc:
             _print_error(str(exc))
             raise typer.Exit(exc.exit_code) from None
-        except KeyboardInterrupt:
-            console.print(
-                "\n[yellow]Stopped. Progress is saved; continue with `scout resume <thread>`.[/yellow]"
-            )
+        except (KeyboardInterrupt, EOFError):  # Ctrl+C, or input closed while waiting for an answer
+            console.print("\n[yellow]Stopped.[/yellow]")
             raise typer.Exit(130) from None
         except Exception as exc:  # a bug or an unexpected library error
             log.debug("Unexpected error", exc_info=exc)  # full traceback, redacted, at LOG_LEVEL=DEBUG
@@ -84,6 +89,18 @@ def friendly_errors(command: Callable[..., None]) -> Callable[..., None]:
             raise typer.Exit(1) from None
 
     return wrapper
+
+
+@contextmanager
+def _resume_hint(thread_id: str) -> Iterator[None]:
+    """If anything stops the run, say how to continue it: the checkpoint is already saved."""
+    try:
+        yield
+    except (typer.Exit, typer.Abort):
+        raise
+    except BaseException:
+        console.print(Text(f"Progress is saved. Continue with: scout resume {thread_id}", style="yellow"))
+        raise
 
 
 def _setup(*, use_llm_cache: bool = True) -> Settings:
@@ -97,8 +114,8 @@ def _setup(*, use_llm_cache: bool = True) -> Settings:
 
 def _context(settings: Settings) -> ScoutContext:
     # Context is not checkpointed: `run` and `resume` both rebuild it (verified requirement).
-    # LLM clients are added in Phase 5 and the job source in Phase 7, when nodes need them.
-    return ScoutContext(settings=settings)
+    # The job source is added in Phase 7.
+    return ScoutContext(settings=settings, llms=build_llms(settings))
 
 
 def _config(settings: Settings, thread_id: str) -> dict[str, Any]:
@@ -123,26 +140,89 @@ def _stream(graph: Any, payload: Any, config: dict[str, Any], context: ScoutCont
             data = part["data"]
             # On resume, steps that had already finished are replayed from the checkpoint.
             restored = bool((data.get("__metadata__") or {}).get("cached"))
-            for node in data:
+            for node, update in data.items():
                 if node.startswith("__"):  # __interrupt__ / __metadata__ are not nodes
                     continue
                 note = " (restored from checkpoint)" if restored else ""
                 console.print(Text.assemble(("  ✓ ", "green"), node, (note, "dim")))
+                _describe(update)
         elif part["type"] == "custom":
             console.print(Text(f"    {part['data']}", style="dim"))
 
 
-def _show_outcome(graph: Any, config: dict[str, Any], thread_id: str) -> None:
-    snapshot = graph.get_state(config)
-    if snapshot.interrupts:
+def _describe(update: Any) -> None:
+    """Show what a node decided, where the user should see it (e.g. how the request was read)."""
+    if not isinstance(update, dict):
+        return
+    request = update.get("request")
+    if isinstance(request, HiringRequest):
         console.print(
-            Panel(f"Paused for your input. Continue with: scout resume {thread_id}", title="Waiting")
+            Text(
+                f"    Understood: {request.role} · {request.location} ({request.location_scope}), "
+                f"{request.market.name} · seniority {request.seniority} · work mode {request.work_mode} "
+                f"· {request.currency}",
+                style="cyan",
+            )
         )
-        return
-    values = snapshot.values
-    if values.get("abort_reason"):
-        console.print(Panel(Text(values["abort_reason"]), title="Stopped", border_style="red"))
-        return
+    for assumption in update.get("assumptions") or []:
+        console.print(Text(f"    assumption: {assumption}", style="dim"))
+
+
+def _ask(payload: dict[str, Any]) -> dict[str, str]:
+    """Show the saved questions and collect answers: an option number, free text, or Enter."""
+    questions = payload.get("questions", [])
+    console.print(
+        Panel(
+            Text(f"I need {len(questions)} detail(s) before searching."),
+            title=f"Clarification · round {payload.get('round', 1)}",
+            border_style="yellow",
+        )
+    )
+    if payload.get("final"):
+        console.print(Text("Last round: an unclear answer falls back to the default.", style="dim"))
+    answers: dict[str, str] = {}
+    for number, question in enumerate(questions, start=1):
+        console.print(Text(f"\n{number}. {question['text']}", style="bold"))
+        options = question.get("options") or []
+        for i, option in enumerate(options, start=1):
+            console.print(Text(f"   {i}) {option}"))
+        default = question.get("default")
+        hint = f"number or text, Enter = {default}" if default else "type your answer"
+        raw = _read(Text(f"   Answer ({hint})"))
+        # isdecimal (not isdigit): exactly what int() accepts, so "²" can't crash the run.
+        while options and raw.isdecimal() and not 1 <= int(raw) <= len(options):
+            raw = _read(Text(f"   Please pick 1-{len(options)}, or type an answer"))
+        answers[question["id"]] = raw  # numbers and "" (= default) are resolved inside the graph
+    return answers
+
+
+def _read(prompt: Text) -> str:
+    try:
+        return Prompt.ask(prompt, default="", show_default=False, console=console).strip()
+    except RuntimeError as exc:  # input(): lost sys.stdin -> treat like a closed input
+        raise EOFError(str(exc)) from None
+
+
+def _answer_until_done(graph: Any, config: dict[str, Any], context: ScoutContext) -> None:
+    """While the run is paused, ask the saved questions and resume the SAME thread."""
+    while (snapshot := graph.get_state(config)).interrupts:
+        resume = {}
+        for pending in snapshot.interrupts:
+            kind = pending.value.get("kind")
+            if kind != "clarification":  # the plan review (Phase 6) gets its own handler
+                raise ScoutError(f"This run is paused for {kind!r}, which this version cannot answer.")
+            # Always an id-keyed map: never send {} (it silently re-runs the paused node, verified).
+            resume[pending.id] = {"answers": _ask(pending.value)}
+        _stream(graph, Command(resume=resume), config, context)
+
+
+def _show_outcome(graph: Any, config: dict[str, Any], thread_id: str) -> None:
+    """Print the brief, or why there is none. A run that stopped without a brief exits with 3."""
+    values = graph.get_state(config).values
+    stopped = values.get("abort_reason") or (None if values.get("request") else "No validated request.")
+    if stopped:
+        console.print(Panel(Text(stopped), title="Stopped", border_style="red"))
+        raise typer.Exit(3)
     console.print()
     console.print(Markdown(values.get("brief_markdown", "")))
     console.print(f"\n[dim]thread {thread_id}[/dim]")
@@ -162,6 +242,8 @@ def run(
     """Start a new run."""
     if not request.strip():
         raise typer.BadParameter("the hiring request is empty")
+    if len(request) > MAX_REQUEST_CHARS:
+        raise typer.BadParameter(f"keep it short: a role and a location (max {MAX_REQUEST_CHARS} characters)")
     try:
         overrides = RequestOverrides(
             seniority=seniority, work_mode=work_mode, currency=currency.upper() if currency else None
@@ -174,8 +256,11 @@ def run(
     thread_id = uuid.uuid4().hex[:12]
     graph = build_graph(open_checkpointer(settings.checkpoint_db))
     config = _config(settings, thread_id)
+    context = _context(settings)
     console.print(Panel.fit(Text(request), title=f"New run · thread {thread_id}"))
-    _stream(graph, initial_state(request, settings.run_policy(), overrides, yes), config, _context(settings))
+    with _resume_hint(thread_id):
+        _stream(graph, initial_state(request, settings.run_policy(), overrides, yes), config, context)
+        _answer_until_done(graph, config, context)
     _show_outcome(graph, config, thread_id)
 
 
@@ -189,15 +274,18 @@ def resume(thread_id: Annotated[str, typer.Argument(help="Thread id printed by `
     snapshot = graph.get_state(config)  # reads the checkpoint only; nothing runs
     if snapshot.created_at is None:
         raise ThreadNotFoundError(f"No saved run with thread id {thread_id!r}.")
-    if snapshot.interrupts:
-        # Phase 5: show the saved questions and resume with Command(resume={interrupt_id: answers}).
-        console.print("[yellow]This run is waiting for answers; answering arrives in Phase 5.[/yellow]")
-        return
-    if snapshot.next or snapshot.tasks:
-        console.print(f"Continuing an interrupted run at: {', '.join(snapshot.next)}")
-        _stream(graph, None, config, _context(settings))  # None = continue from the last checkpoint
-    else:
-        console.print("This run has already finished.")
+    context = _context(settings)
+    with _resume_hint(thread_id):
+        if snapshot.interrupts:
+            # The questions come from the checkpoint: no node runs and no LLM is called to show them.
+            console.print("This run is waiting for your answers.")
+            _answer_until_done(graph, config, context)
+        elif snapshot.next or snapshot.tasks:
+            console.print(f"Continuing an interrupted run at: {', '.join(snapshot.next)}")
+            _stream(graph, None, config, context)  # None = continue from the last checkpoint
+            _answer_until_done(graph, config, context)
+        else:
+            console.print("This run has already finished.")
     _show_outcome(graph, config, thread_id)
 
 

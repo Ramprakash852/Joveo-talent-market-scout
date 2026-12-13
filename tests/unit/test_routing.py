@@ -5,7 +5,7 @@ from __future__ import annotations
 from langgraph.graph import END
 from langgraph.types import Send
 
-from scout.models import Funnel, Posting, RunPolicy
+from scout.models import Funnel, HiringRequest, Posting, RunPolicy
 from scout.routing import (
     make_batches,
     route_after_assess,
@@ -22,9 +22,12 @@ def _postings(n: int) -> list[Posting]:
     return [Posting(id=f"{i:03d}", title="Data Analyst") for i in reversed(range(n))]
 
 
+REQUEST = HiringRequest(role="Data Analyst", location="Bangalore", country_code="in", currency="INR")
+
+
 # --- Decision 1: clarify or skip -------------------------------------------------------
 def test_clear_request_skips_the_pause():
-    assert route_after_assess({"needs_clarification": False}) == "plan_search"
+    assert route_after_assess({"needs_clarification": False, "request": REQUEST}) == "plan_search"
 
 
 def test_unclear_request_pauses_to_ask():
@@ -33,13 +36,15 @@ def test_unclear_request_pauses_to_ask():
 
 def test_clarification_is_bounded_by_the_policy():
     policy = RunPolicy(max_clarification_rounds=2)
-    assert route_after_assess({"policy": policy, "needs_clarification": True, "clarification_rounds": 1}) == (
-        "ask_user"
-    )
-    # Out of rounds: continue with the defaults assess_request recorded as assumptions.
-    assert route_after_assess({"policy": policy, "needs_clarification": True, "clarification_rounds": 2}) == (
-        "plan_search"
-    )
+    state = {"policy": policy, "needs_clarification": True, "request": REQUEST}
+    assert route_after_assess({**state, "clarification_rounds": 1}) == "ask_user"
+    assert route_after_assess({**state, "clarification_rounds": 2}) == "plan_search"  # out of rounds
+
+
+def test_never_searches_without_a_validated_request():
+    assert route_after_assess({"needs_clarification": False}) == END
+    out_of_rounds = {"policy": RunPolicy(max_clarification_rounds=1), "needs_clarification": True}
+    assert route_after_assess({**out_of_rounds, "clarification_rounds": 1}) == END
 
 
 def test_unsupported_request_stops_even_if_unclear():

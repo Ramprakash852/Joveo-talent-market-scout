@@ -53,6 +53,55 @@ def failing_model() -> FailingChatModel:
     return FailingChatModel(messages=iter([]), disable_streaming=True, cache=False)
 
 
+def assessment(
+    role: str | None = "Data Analyst",
+    location: str | None = "Bangalore",
+    country: str | None = "in",
+    *,
+    scope: str = "city",
+    questions: list[dict[str, Any]] | None = None,
+    assumptions: list[str] | None = None,
+    seniority: str | None = None,
+) -> AIMessage:
+    """A scripted RequestAssessment, as the intake LLM would return it."""
+    parsed = {
+        "role": role,
+        "location": location,
+        "location_scope": scope,
+        "country_code": country,
+        "country_name": None,
+        "seniority": seniority,
+        "work_mode": None,
+        "currency": None,
+    }
+    return tool_reply(
+        "RequestAssessment",
+        {"parsed": parsed, "questions": questions or [], "assumptions": assumptions or []},
+    )
+
+
+def question(
+    topic: str, text: str, options: list[str], default: str, reason: str = "ambiguous"
+) -> dict[str, Any]:
+    return {"topic": topic, "reason": reason, "question": text, "options": options, "default": default}
+
+
+def fake_bundle(reason_model: Any) -> Any:
+    """An LLMBundle whose reason role is `reason_model`; other roles fail loudly if used."""
+    from scout.llm import LLMBundle, ModelChain
+
+    return LLMBundle(
+        reason=ModelChain("reason", (reason_model,)),
+        extract=ModelChain("extract", (failing_model(),)),
+        brief=ModelChain("brief", (failing_model(),)),
+    )
+
+
+def clear_bundle() -> Any:
+    """A bundle whose intake LLM says "Data Analyst, Bangalore" is clear (used by skeleton tests)."""
+    return fake_bundle(fake_model(assessment()))
+
+
 def tool_reply(name: str, args: dict[str, Any], call_id: str = "call_1") -> AIMessage:
     """A scripted assistant message with one tool call (also how structured output is faked)."""
     return AIMessage(

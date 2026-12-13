@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 import scout.cli as cli
 from scout import graph as graph_module
+from tests.fakes import assessment, clear_bundle, fake_bundle, fake_model, question
 
 runner = CliRunner()
 
@@ -17,6 +18,7 @@ runner = CliRunner()
 @pytest.fixture
 def use_settings(settings, monkeypatch):
     monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    monkeypatch.setattr(cli, "build_llms", lambda _settings: clear_bundle())  # fresh fake per run
     return settings
 
 
@@ -103,6 +105,82 @@ def test_graph_prints_and_writes_mermaid(tmp_path):
     target = tmp_path / "graph.mmd"
     assert runner.invoke(cli.app, ["graph", "--out", str(target)]).exit_code == 0
     assert "render_brief" in target.read_text(encoding="utf-8")
+
+
+def _ambiguous_then_clear():
+    return fake_bundle(
+        fake_model(
+            assessment(
+                "Engineer",
+                "Texas",
+                "us",
+                scope="region",
+                questions=[
+                    question(
+                        "role", "Which kind of engineer?", ["Software", "Civil", "Mechanical"], "Software"
+                    ),
+                    question("location", "Where in Texas?", ["Statewide", "Austin", "Dallas"], "Statewide"),
+                ],
+            ),
+            assessment("Software Engineer", "Austin", "us"),
+        )
+    )
+
+
+def test_run_pauses_asks_and_resumes_the_same_thread(use_settings, monkeypatch):
+    monkeypatch.setattr(cli, "build_llms", lambda _settings: _ambiguous_then_clear())
+    # "1" picks the first option; an empty line accepts the default.
+    result = runner.invoke(cli.app, ["run", "Engineer, Texas", "--yes"], input="2\n\n")
+    assert result.exit_code == 0, result.output
+    assert "Which kind of engineer?" in result.output and "Where in Texas?" in result.output
+    assert "render_brief" in result.output
+
+
+def test_resume_shows_the_saved_questions_after_a_restart(use_settings, monkeypatch):
+    monkeypatch.setattr(cli, "build_llms", lambda _settings: _ambiguous_then_clear())
+    first = runner.invoke(
+        cli.app, ["run", "Engineer, Texas", "--yes"], input=""
+    )  # no input: Ctrl+D at prompt
+    thread = _thread_id(first.output)
+    # A second process: the questions come from the checkpoint, the intake LLM is not called again.
+    monkeypatch.setattr(
+        cli,
+        "build_llms",
+        lambda _settings: fake_bundle(fake_model(assessment("Software Engineer", "Austin", "us"))),
+    )
+    second = runner.invoke(cli.app, ["resume", thread], input="1\n3\n")
+    assert second.exit_code == 0, second.output
+    assert "waiting for your answers" in second.output
+    assert "Which kind of engineer?" in second.output
+    assert "render_brief" in second.output
+
+
+def test_out_of_range_number_is_asked_again(use_settings, monkeypatch):
+    monkeypatch.setattr(cli, "build_llms", lambda _settings: _ambiguous_then_clear())
+    result = runner.invoke(cli.app, ["run", "Engineer, Texas", "--yes"], input="7\n1\n\n")
+    assert result.exit_code == 0, result.output
+    assert "Please pick 1-3" in result.output
+
+
+def test_a_run_that_stops_without_a_brief_exits_with_3(use_settings, monkeypatch):
+    ireland = assessment("Nurse", "Dublin", "ie")
+    monkeypatch.setattr(
+        cli, "build_llms", lambda _settings: fake_bundle(fake_model(ireland, ireland, ireland))
+    )
+    result = runner.invoke(cli.app, ["run", "Nurse, Dublin", "--yes"], input="\n\n")
+    assert result.exit_code == 3
+    assert "Stopped" in result.output and "not one of the 19 markets" in result.output
+
+
+def test_an_interrupted_run_says_exactly_how_to_resume(use_settings, monkeypatch):
+    monkeypatch.setattr(cli, "build_llms", lambda _settings: _ambiguous_then_clear())
+    result = runner.invoke(cli.app, ["run", "Engineer, Texas", "--yes"], input="")  # input closed
+    assert result.exit_code == 130
+    assert f"scout resume {_thread_id(result.output)}" in result.output
+
+
+def test_overlong_request_is_a_usage_error(use_settings):
+    assert runner.invoke(cli.app, ["run", "x" * 501]).exit_code == 2
 
 
 def test_doctor_reports_missing_keys_without_crashing(use_settings):
