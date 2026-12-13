@@ -1,0 +1,86 @@
+"""Graph state (checkpointed) and run context (not checkpointed).
+
+ScoutState is a TypedDict. Nodes return partial dicts and LangGraph merges
+them; fields wrapped in Annotated[..., operator.add] are appended instead of
+replaced. LangGraph does not validate node writes even for Pydantic states
+(verified), so validation happens at the boundaries instead: LLM output, API
+data and the final brief are Pydantic models.
+
+ScoutContext carries per-run dependencies (settings, LLM clients, job source).
+It is NOT checkpointed, which keeps API clients out of SQLite, so every
+invoke, including a resume, must pass it again.
+
+Phase 4 holds the fields used by the walking skeleton and the routing
+functions; later phases add their own fields.
+"""
+
+from __future__ import annotations
+
+import operator
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Annotated, Any, Literal, TypedDict
+
+from scout.config import Settings
+from scout.llm import LLMBundle
+from scout.models import Funnel, Posting, RequestOverrides, RunPolicy
+
+
+class ScoutState(TypedDict, total=False):
+    # --- Run input: written once by the CLI ---
+    raw_request: str  # what the user typed, e.g. "Data Analyst, Bangalore"
+    overrides: RequestOverrides  # optional --seniority / --work-mode / --currency flags
+    auto_approve_plan: bool  # --yes: skip the plan-review pause
+    run_started_at: datetime  # fixed "now", so posting ages are reproducible
+    policy: RunPolicy  # thresholds the routing functions compare against
+
+    # --- Clarification (Phase 5) ---
+    needs_clarification: bool  # routing flag written by assess_request
+    clarification_rounds: int  # how many times we have paused to ask
+    assumptions: Annotated[list[str], operator.add]  # every default we applied, for the run notes
+    abort_reason: str | None  # set when the request cannot be served (e.g. unsupported market)
+
+    # --- Search (Phases 6-8) ---
+    broaden_count: int  # how many times we broadened the search (at most policy.max_broaden_attempts)
+    api_fatal: bool  # quota/auth failure: stop fetching, finish with what we have
+    fetch_errors: Annotated[list[str], operator.add]
+    postings: list[Posting]  # deduplicated union of everything fetched (replaced, not appended)
+    funnel: Funnel  # counts after each filtering step
+
+    # --- Analysis (Phases 9-10) ---
+    analysed_batches: Annotated[list[int], operator.add]  # batch ids finished by the Send fan-out
+
+    # --- Brief (Phases 11-12) ---
+    brief_attempts: int
+    brief_valid: bool
+    validation_errors: list[str]
+    brief_source: Literal["llm", "template", "skeleton"]
+    brief_markdown: str
+
+
+@dataclass
+class ScoutContext:
+    """Per-run dependencies, passed with every invoke and never checkpointed."""
+
+    settings: Settings
+    llms: LLMBundle | None = None  # built lazily by the CLI once a node needs an LLM
+    job_source: Any = None  # a JobSource from Phase 7
+
+
+def initial_state(
+    raw_request: str,
+    policy: RunPolicy,
+    overrides: RequestOverrides | None = None,
+    auto_approve_plan: bool = False,
+) -> ScoutState:
+    """The state a brand-new run starts from."""
+    return ScoutState(
+        raw_request=raw_request.strip(),
+        overrides=overrides or RequestOverrides(),
+        auto_approve_plan=auto_approve_plan,
+        run_started_at=datetime.now(UTC),
+        policy=policy,
+        clarification_rounds=0,
+        broaden_count=0,
+        brief_attempts=0,
+    )

@@ -1,0 +1,131 @@
+"""The model chain: fallbacks, one repair round, and error classification."""
+
+from __future__ import annotations
+
+import groq
+import httpx
+import pytest
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.runnables import RunnableLambda
+from langchain_groq import ChatGroq
+from pydantic import BaseModel
+
+from scout.config import Settings
+from scout.errors import ConfigError, LLMOutputError, LLMUnavailableError
+from scout.llm import ModelChain, build_llms, is_bad_output, model_name, structured_runnable
+from tests.fakes import failing_model, fake_model, tool_reply
+
+QUESTION = [HumanMessage("What is the answer?")]
+
+
+class Answer(BaseModel):
+    value: int
+
+
+# --- Fallbacks and the repair round ------------------------------------------------------
+def test_first_model_answers():
+    chain = ModelChain("test", (fake_model(tool_reply("Answer", {"value": 42})),))
+    assert chain.invoke_structured(QUESTION, Answer) == Answer(value=42)
+
+
+def test_bad_output_falls_back_to_the_next_model():
+    bad = fake_model(tool_reply("Answer", {"value": "not a number"}))
+    good = fake_model(tool_reply("Answer", {"value": 7}))
+    assert ModelChain("test", (bad, good)).invoke_structured(QUESTION, Answer).value == 7
+
+
+def test_outage_falls_back_to_the_next_model():
+    good = fake_model(tool_reply("Answer", {"value": 3}))
+    assert ModelChain("test", (failing_model(), good)).invoke_structured(QUESTION, Answer).value == 3
+
+
+def test_repair_round_shows_the_model_its_rejected_answer():
+    model = fake_model(tool_reply("Answer", {"value": "x"}), tool_reply("Answer", {"value": 5}))
+    assert ModelChain("test", (model,)).invoke_structured(QUESTION, Answer).value == 5
+    repair_prompt = model.prompts[1][-1].content
+    assert "Your previous answer was" in repair_prompt and '"x"' in repair_prompt
+
+
+def test_repair_round_skips_models_that_had_an_outage():
+    down = failing_model()
+    bad_then_good = fake_model(tool_reply("Answer", {"value": "x"}), tool_reply("Answer", {"value": 9}))
+    assert ModelChain("test", (down, bad_then_good)).invoke_structured(QUESTION, Answer).value == 9
+    assert down.calls == 1  # not called again in the repair round
+
+
+def test_bad_output_after_repair_raises_output_error():
+    model = fake_model(tool_reply("Answer", {"value": "x"}), tool_reply("Answer", {"value": "y"}))
+    with pytest.raises(LLMOutputError):
+        ModelChain("test", (model,)).invoke_structured(QUESTION, Answer)
+
+
+def test_outage_everywhere_raises_without_a_repair_round():
+    models = (failing_model(), failing_model())
+    with pytest.raises(LLMUnavailableError):
+        ModelChain("test", models).invoke_structured(QUESTION, Answer)
+    assert [m.calls for m in models] == [1, 1]
+
+
+def test_tool_calls_are_required_when_tools_are_bound():
+    no_call = fake_model(AIMessage(content="I would search for it."), tool_reply("search_jobs", {"q": "x"}))
+    message = ModelChain("test", (no_call,)).invoke_tools(QUESTION, tools=[])
+    assert message.tool_calls[0]["name"] == "search_jobs"  # produced by the repair round
+
+
+# --- Error classification -----------------------------------------------------------------
+def _groq_400(body: dict) -> groq.BadRequestError:
+    response = httpx.Response(400, request=httpx.Request("POST", "https://api.groq.com/openai/v1/chat"))
+    return groq.BadRequestError("Error code: 400", response=response, body=body)
+
+
+@pytest.mark.parametrize("code", ["tool_use_failed", "json_validate_failed"])
+def test_groq_malformed_output_counts_as_bad_output(code):
+    assert is_bad_output(_groq_400({"error": {"code": code, "failed_generation": "{oops"}}))
+    assert is_bad_output(_groq_400({"code": code}))  # SDKs differ in which level they keep
+
+
+def test_other_groq_400s_are_not_bad_output():
+    assert not is_bad_output(_groq_400({"error": {"code": "model_decommissioned"}}))
+    assert not is_bad_output(ConnectionError("down"))
+
+
+# --- Provider wiring (offline: dummy keys, no network) -----------------------------------
+def test_groq_structured_output_uses_strict_json_schema(monkeypatch):
+    seen: dict = {}
+
+    def spy(self, schema, **kwargs):
+        seen.update(kwargs)
+        return RunnableLambda(lambda _: {"parsed": schema(value=1), "parsing_error": None, "raw": None})
+
+    monkeypatch.setattr(ChatGroq, "with_structured_output", spy)
+    model = ChatGroq(model="openai/gpt-oss-120b", api_key="test-groq")
+    assert structured_runnable(model, Answer).invoke("hi") == Answer(value=1)
+    assert seen == {"method": "json_schema", "strict": True, "include_raw": True}
+
+
+def test_build_llms_needs_at_least_one_key(settings):
+    with pytest.raises(ConfigError, match="GEMINI_API_KEY"):
+        build_llms(settings)
+
+
+def test_each_role_gets_its_documented_models_and_settings():
+    s = Settings(_env_file=None, gemini_api_key="test-gemini", groq_api_key="test-groq")
+    bundle = build_llms(s)
+    assert [model_name(m) for m in bundle.reason.models] == [s.gemini_fast_model, s.groq_reason_model]
+    assert [model_name(m) for m in bundle.extract.models] == [s.gemini_fast_model, s.groq_extract_model]
+    assert [model_name(m) for m in bundle.brief.models] == [
+        s.gemini_brief_model,
+        s.gemini_fast_model,
+        s.groq_reason_model,
+    ]
+    reason_gemini, reason_groq = bundle.reason.models
+    assert reason_gemini.reasoning_effort == "medium"  # tool calling needs some thinking
+    assert bundle.extract.models[0].reasoning_effort == "minimal"
+    assert bundle.brief.models[0].reasoning_effort == "low"  # gemini-3.8-flash rejects "minimal"
+    assert (reason_gemini.max_retries, reason_groq.max_retries) == (2, 1)
+    assert bundle.extract.models[1].max_tokens == 2048
+
+
+def test_missing_groq_key_leaves_gemini_only():
+    s = Settings(_env_file=None, gemini_api_key="test-gemini", groq_api_key=None)
+    assert len(build_llms(s).reason.models) == 1

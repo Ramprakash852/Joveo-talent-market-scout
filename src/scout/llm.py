@@ -1,0 +1,287 @@
+"""Chat models per role, with an explicit cross-vendor fallback loop.
+
+Roles (docs/DECISIONS.md D21):
+  reason  - assess, plan, broaden: Gemini flash-lite (thinking "medium") -> Groq gpt-oss-120b
+  extract - per-posting analysis:  Gemini flash-lite (thinking "minimal") -> Groq gpt-oss-20b
+  brief   - the narrative:         Gemini 3.8 flash (thinking "low") -> flash-lite -> gpt-oss-120b
+
+Why our own loop instead of LangChain's `.with_fallbacks()` (D22):
+with_fallbacks re-raises the FIRST error, so "Gemini was down and Groq
+returned malformed JSON" looks like a plain outage. We must tell the two
+apart. A model that answered badly gets one repair round (its rejected answer
+and the reason are appended to the prompt); a model that had an outage does
+not, because calling it again would only fail again and burn quota.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Any, TypeVar
+
+import groq
+from langchain_core.exceptions import OutputParserException
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.rate_limiters import InMemoryRateLimiter
+from langchain_core.runnables import Runnable, RunnableLambda
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
+from pydantic import BaseModel
+
+from scout.config import Settings
+from scout.errors import ConfigError, LLMOutputError, LLMUnavailableError
+from scout.log import scrub
+
+log = logging.getLogger(__name__)
+SchemaT = TypeVar("SchemaT", bound=BaseModel)
+
+# Groq rejects a malformed tool call or invalid JSON with HTTP 400 and one of these codes.
+# The model DID answer, so this is bad output (worth a repair round), not an outage.
+_GROQ_BAD_OUTPUT_CODES = {"tool_use_failed", "json_validate_failed"}
+
+
+def model_name(model: BaseChatModel) -> str:
+    return str(getattr(model, "model", None) or getattr(model, "model_name", None) or type(model).__name__)
+
+
+def _answer_text(message: AIMessage | None) -> str:
+    """What the model actually said, for the repair prompt."""
+    if message is None:
+        return ""
+    if message.tool_calls:
+        return json.dumps([call["args"] for call in message.tool_calls], default=str)
+    return message.content if isinstance(message.content, str) else json.dumps(message.content, default=str)
+
+
+def _groq_error_body(exc: Exception) -> dict[str, Any]:
+    body = getattr(exc, "body", None)
+    if not isinstance(body, dict):
+        return {}
+    return body.get("error") if isinstance(body.get("error"), dict) else body  # accept both shapes
+
+
+def is_bad_output(exc: Exception) -> bool:
+    """True when the model answered but the answer was unusable."""
+    if isinstance(exc, OutputParserException):
+        return True
+    if isinstance(exc, groq.BadRequestError):
+        code = getattr(exc, "code", None) or _groq_error_body(exc).get("code")
+        return code in _GROQ_BAD_OUTPUT_CODES
+    return False
+
+
+def _rejected_answer(exc: Exception) -> str:
+    if isinstance(exc, OutputParserException):
+        return str(exc.llm_output or "")
+    return str(_groq_error_body(exc).get("failed_generation") or "")
+
+
+def _parsed_or_raise(out: dict[str, Any]) -> BaseModel:
+    """include_raw=True never raises on bad output; raise so the chain can react."""
+    if out.get("parsing_error") is not None or out.get("parsed") is None:
+        raise OutputParserException(
+            f"the answer did not match the required schema: {out.get('parsing_error')}",
+            llm_output=_answer_text(out.get("raw")),
+        )
+    return out["parsed"]
+
+
+def _require_tool_calls(message: AIMessage) -> AIMessage:
+    if not message.tool_calls:
+        raise OutputParserException(
+            "the model answered without calling a tool", llm_output=_answer_text(message)
+        )
+    return message
+
+
+def structured_runnable(model: BaseChatModel, schema: type[BaseModel]) -> Runnable:
+    """Bind a schema the way each provider supports best (verified per provider)."""
+    if isinstance(model, ChatGroq):
+        # Groq's default (function calling) silently returns None when the model skips the
+        # tool; json_schema + strict uses constrained decoding on gpt-oss models.
+        bound = model.with_structured_output(schema, method="json_schema", strict=True, include_raw=True)
+    else:
+        bound = model.with_structured_output(schema, include_raw=True)  # Gemini: native JSON schema
+    return bound | RunnableLambda(_parsed_or_raise)
+
+
+@dataclass(frozen=True)
+class _Attempt:
+    model: BaseChatModel
+    error: Exception
+
+
+class _ChainFailed(Exception):
+    def __init__(self, attempts: list[_Attempt]) -> None:
+        super().__init__("; ".join(f"{model_name(a.model)}: {type(a.error).__name__}" for a in attempts))
+        self.attempts = attempts
+
+    @property
+    def bad_output(self) -> list[_Attempt]:
+        return [a for a in self.attempts if is_bad_output(a.error)]
+
+
+def _repair_prompt(error: Exception) -> HumanMessage:
+    rejected = _rejected_answer(error)[:1500]
+    shown = f"Your previous answer was:\n{rejected}\n\n" if rejected else ""
+    return HumanMessage(
+        f"{shown}It was rejected because: {error}\nAnswer again, following the required format exactly."
+    )
+
+
+@dataclass(frozen=True)
+class ModelChain:
+    """Ordered models for one role: the primary first, then fallbacks."""
+
+    role: str
+    models: tuple[BaseChatModel, ...]
+
+    def _call(self, make: Callable[[BaseChatModel], Runnable], messages: Sequence[BaseMessage]) -> Any:
+        attempts: list[_Attempt] = []
+        for model in self.models:
+            runnable = make(model)  # outside try: a bug in our own binding code must surface
+            try:
+                return runnable.invoke(list(messages))
+            except Exception as exc:  # outage, quota, network or bad output: try the next model
+                log.warning("%s: %s failed (%s)", self.role, model_name(model), type(exc).__name__)
+                attempts.append(_Attempt(model, exc))
+        first = _ChainFailed(attempts)
+
+        bad = first.bad_output
+        if not bad:
+            raise LLMUnavailableError(f"{self.role}: every model failed ({first})") from first
+        # One repair round, only for models that answered badly. Each sees its own rejected
+        # answer. The extra message also changes the LLM-cache key, so a cached bad answer is
+        # not simply replayed (verified).
+        retries: list[_Attempt] = []
+        for attempt in bad:
+            runnable = make(attempt.model)
+            try:
+                return runnable.invoke([*messages, _repair_prompt(attempt.error)])
+            except Exception as exc:
+                log.warning(
+                    "%s: repair by %s failed (%s)", self.role, model_name(attempt.model), type(exc).__name__
+                )
+                retries.append(_Attempt(attempt.model, exc))
+        second = _ChainFailed(retries)
+        error_type = LLMOutputError if second.bad_output else LLMUnavailableError
+        raise error_type(f"{self.role}: no valid answer after a repair round ({second})") from second
+
+    def invoke_structured(self, messages: Sequence[BaseMessage], schema: type[SchemaT]) -> SchemaT:
+        """Return a validated `schema` instance (fallbacks + one repair round)."""
+        return self._call(lambda m: structured_runnable(m, schema), messages)
+
+    def invoke_tools(
+        self, messages: Sequence[BaseMessage], tools: Sequence[Any], tool_choice: str = "any"
+    ) -> AIMessage:
+        """Call with tools bound; the answer must contain at least one tool call."""
+        return self._call(
+            lambda m: (
+                m.bind_tools(list(tools), tool_choice=tool_choice) | RunnableLambda(_require_tool_calls)
+            ),
+            messages,
+        )
+
+
+@dataclass(frozen=True)
+class LLMBundle:
+    reason: ModelChain
+    extract: ModelChain
+    brief: ModelChain
+
+    def unique_models(self) -> list[BaseChatModel]:
+        seen: dict[str, BaseChatModel] = {}
+        for chain in (self.reason, self.extract, self.brief):
+            for model in chain.models:
+                seen.setdefault(model_name(model), model)
+        return list(seen.values())
+
+
+def _limiter(requests_per_minute: float) -> InMemoryRateLimiter:
+    # Starts with an empty bucket: the first call per provider waits 60/rpm seconds (~6 s).
+    return InMemoryRateLimiter(requests_per_second=requests_per_minute / 60, check_every_n_seconds=0.2)
+
+
+def build_llms(settings: Settings) -> LLMBundle:
+    """Create every chat model once. Fallbacks are only added when their key is set.
+
+    max_retries and max_tokens are fixed here; timeout and model ids come from
+    Settings. All of them are part of the LLM-cache key, so changing any of
+    them makes previously cached answers miss. No temperature on Gemini:
+    current Flash models ignore it and warn on every call.
+    """
+    if not (settings.has("gemini_api_key") or settings.has("groq_api_key")):
+        raise ConfigError("No LLM key configured. Set GEMINI_API_KEY and/or GROQ_API_KEY in .env.")
+    gemini_limit, groq_limit = _limiter(settings.gemini_rpm), _limiter(settings.groq_rpm)
+
+    def gemini(model: str, thinking: str) -> BaseChatModel | None:
+        if not settings.has("gemini_api_key"):
+            return None
+        return ChatGoogleGenerativeAI(
+            model=model,
+            api_key=settings.gemini_api_key.get_secret_value(),
+            thinking_level=thinking,
+            max_retries=2,  # Gemini counts TOTAL attempts: 2 = one retry, then hand over to Groq
+            timeout=settings.llm_timeout_s,
+            rate_limiter=gemini_limit,
+        )
+
+    def groq_model(model: str, max_tokens: int) -> BaseChatModel | None:
+        if not settings.has("groq_api_key"):
+            return None
+        return ChatGroq(
+            model=model,
+            api_key=settings.groq_api_key.get_secret_value(),
+            reasoning_effort="low",  # gpt-oss reasoning tokens count against the 8K tokens/minute limit
+            max_tokens=max_tokens,  # keeps one call from using the whole free per-minute budget
+            max_retries=1,  # Groq counts RETRIES: 1 = two attempts
+            timeout=settings.llm_timeout_s,
+            rate_limiter=groq_limit,
+        )
+
+    def chain(role: str, *models: BaseChatModel | None) -> ModelChain:
+        return ModelChain(role, tuple(m for m in models if m is not None))
+
+    fast, brief = settings.gemini_fast_model, settings.gemini_brief_model
+    return LLMBundle(
+        reason=chain("reason", gemini(fast, "medium"), groq_model(settings.groq_reason_model, 2048)),
+        extract=chain("extract", gemini(fast, "minimal"), groq_model(settings.groq_extract_model, 2048)),
+        brief=chain(
+            "brief",
+            gemini(brief, "low"),  # gemini-3.8-flash rejects "minimal"
+            gemini(fast, "medium"),
+            groq_model(settings.groq_reason_model, 4096),
+        ),
+    )
+
+
+def enable_llm_cache(settings: Settings) -> None:
+    """Development only: identical LLM calls are answered from a local SQLite file."""
+    from langchain_community.cache import SQLiteCache  # optional dependency, imported lazily
+    from langchain_core.globals import set_llm_cache
+
+    settings.llm_cache_db.parent.mkdir(parents=True, exist_ok=True)
+    set_llm_cache(SQLiteCache(database_path=str(settings.llm_cache_db)))
+
+
+class Ping(BaseModel):
+    ok: bool
+
+
+def ping(model: BaseChatModel) -> tuple[bool, str]:
+    """One tiny structured call, used by `scout doctor --live`.
+
+    Uses a copy without the cache (a cached "ok" would hide a dead key) and
+    without the rate limiter (so the time shown is the provider's latency).
+    """
+    probe = model.model_copy(update={"cache": False, "rate_limiter": None})
+    started = time.perf_counter()
+    try:
+        result = structured_runnable(probe, Ping).invoke([HumanMessage("Health check. Reply with ok=true.")])
+        return bool(result.ok), f"{time.perf_counter() - started:.1f}s"
+    except Exception as exc:  # report, don't crash the doctor; redact BEFORE truncating
+        return False, f"{type(exc).__name__}: {scrub(str(exc))[:160]}"

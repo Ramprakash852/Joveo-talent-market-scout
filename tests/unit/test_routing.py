@@ -1,0 +1,107 @@
+"""Every conditional edge, tested as a plain function of state."""
+
+from __future__ import annotations
+
+from langgraph.graph import END
+from langgraph.types import Send
+
+from scout.models import Funnel, Posting, RunPolicy
+from scout.routing import (
+    make_batches,
+    route_after_assess,
+    route_after_collect,
+    route_after_plan,
+    route_after_validate,
+    should_broaden,
+)
+
+POLICY = RunPolicy(min_relevant_postings=30, max_broaden_attempts=2, batch_size=20, max_brief_attempts=2)
+
+
+def _postings(n: int) -> list[Posting]:
+    return [Posting(id=f"{i:03d}", title="Data Analyst") for i in reversed(range(n))]
+
+
+# --- Decision 1: clarify or skip -------------------------------------------------------
+def test_clear_request_skips_the_pause():
+    assert route_after_assess({"needs_clarification": False}) == "plan_search"
+
+
+def test_unclear_request_pauses_to_ask():
+    assert route_after_assess({"needs_clarification": True}) == "ask_user"
+
+
+def test_clarification_is_bounded_by_the_policy():
+    policy = RunPolicy(max_clarification_rounds=2)
+    assert route_after_assess({"policy": policy, "needs_clarification": True, "clarification_rounds": 1}) == (
+        "ask_user"
+    )
+    # Out of rounds: continue with the defaults assess_request recorded as assumptions.
+    assert route_after_assess({"policy": policy, "needs_clarification": True, "clarification_rounds": 2}) == (
+        "plan_search"
+    )
+
+
+def test_unsupported_request_stops_even_if_unclear():
+    assert route_after_assess({"needs_clarification": True, "abort_reason": "Ireland not covered"}) == END
+
+
+def test_plan_review_is_skipped_only_with_yes():
+    assert route_after_plan({"auto_approve_plan": True}) == "fetch_postings"
+    assert route_after_plan({}) == "review_plan"
+
+
+# --- Decision 2: enough postings or broaden -------------------------------------------
+def test_too_few_postings_with_retries_left_broadens():
+    state = {"policy": POLICY, "funnel": Funnel(relevant_prescreen=12), "broaden_count": 1}
+    assert should_broaden(state) is True
+    assert route_after_collect(state) == "broaden_search"
+
+
+def test_retry_limit_reached_continues_with_what_we_have():
+    state = {"policy": POLICY, "funnel": Funnel(relevant_prescreen=12), "broaden_count": 2}
+    assert should_broaden(state) is False
+
+
+def test_enough_postings_do_not_broaden():
+    state = {"policy": POLICY, "funnel": Funnel(relevant_prescreen=30), "broaden_count": 0}
+    assert should_broaden(state) is False
+
+
+def test_api_failure_never_broadens():
+    state = {"policy": POLICY, "funnel": Funnel(relevant_prescreen=0), "broaden_count": 0, "api_fatal": True}
+    assert should_broaden(state) is False
+
+
+def test_no_postings_skip_straight_to_aggregate():
+    state = {"policy": POLICY, "funnel": Funnel(), "broaden_count": 2, "postings": []}
+    assert route_after_collect(state) == "aggregate_market"
+
+
+def test_enough_postings_fan_out_one_send_per_batch_in_stable_order():
+    state = {"policy": POLICY, "funnel": Funnel(relevant_prescreen=45), "postings": _postings(45)}
+    sends = route_after_collect(state)
+    assert [type(s) for s in sends] == [Send, Send, Send]
+    assert [s.arg["batch_id"] for s in sends] == [0, 1, 2]
+    assert [len(s.arg["postings"]) for s in sends] == [20, 20, 5]
+    first_ids = [p["id"] for p in sends[0].arg["postings"]]
+    assert first_ids == sorted(first_ids)  # sorted by id, so batches are reproducible
+
+
+def test_batches_accept_dicts_after_a_checkpoint_reload():
+    as_dicts = [p.model_dump(mode="json") for p in _postings(3)]
+    assert make_batches(as_dicts, 2) == make_batches(_postings(3), 2)
+
+
+# --- Brief validation loop -------------------------------------------------------------
+def test_valid_brief_is_rendered():
+    assert route_after_validate({"policy": POLICY, "brief_valid": True}) == "render_brief"
+
+
+def test_invalid_brief_gets_one_repair_round_then_renders():
+    assert (
+        route_after_validate({"policy": POLICY, "brief_valid": False, "brief_attempts": 1}) == "write_brief"
+    )
+    assert (
+        route_after_validate({"policy": POLICY, "brief_valid": False, "brief_attempts": 2}) == "render_brief"
+    )

@@ -1,0 +1,112 @@
+"""The CLI, driven through Typer's test runner (offline, no keys)."""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+from pydantic import SecretStr
+from typer.testing import CliRunner
+
+import scout.cli as cli
+from scout import graph as graph_module
+
+runner = CliRunner()
+
+
+@pytest.fixture
+def use_settings(settings, monkeypatch):
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)
+    return settings
+
+
+def _thread_id(output: str) -> str:
+    return re.search(r"thread ([0-9a-f]{12})", output).group(1)
+
+
+def test_run_executes_the_skeleton_end_to_end(use_settings):
+    result = runner.invoke(cli.app, ["run", "Data Analyst, Bangalore", "--yes"])
+    assert result.exit_code == 0, result.output
+    assert "render_brief" in result.output
+    assert "walking skeleton" in result.output
+
+
+def test_request_with_markup_characters_is_printed_safely(use_settings):
+    result = runner.invoke(cli.app, ["run", "Engineer [/bold] Texas", "--yes"])
+    assert result.exit_code == 0, result.output
+    assert "[/bold]" in result.output
+
+
+@pytest.mark.parametrize("args", [["run", "   "], ["run", "x", "--seniority", "wizard"]])
+def test_bad_input_is_a_usage_error(use_settings, args):
+    assert runner.invoke(cli.app, args).exit_code == 2
+
+
+def test_resume_unknown_thread(use_settings):
+    result = runner.invoke(cli.app, ["resume", "nope"])
+    assert result.exit_code == 2
+    assert "No saved run" in result.output
+
+
+def test_resume_finished_run(use_settings):
+    thread = _thread_id(runner.invoke(cli.app, ["run", "x", "--yes"]).output)
+    result = runner.invoke(cli.app, ["resume", thread])
+    assert result.exit_code == 0
+    assert "already finished" in result.output
+
+
+def test_resume_continues_a_crashed_run(use_settings, monkeypatch):
+    calls: list[int] = []
+
+    def crash_once(state):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("simulated crash")
+        return {}
+
+    monkeypatch.setitem(graph_module.NODES, "aggregate_market", crash_once)
+    first = runner.invoke(cli.app, ["run", "x", "--yes"])
+    assert first.exit_code == 1
+    assert "simulated crash" in first.output  # one friendly line, not a traceback
+    second = runner.invoke(cli.app, ["resume", _thread_id(first.output)])
+    assert second.exit_code == 0, second.output
+    assert "Continuing an interrupted run" in second.output
+    assert len(calls) == 2
+
+
+def test_unexpected_errors_print_one_redacted_line(settings, monkeypatch):
+    secret = "fakeadzunakey0123456789abcdef"
+    with_secret = settings.model_copy(update={"adzuna_app_key": SecretStr(secret)})
+    monkeypatch.setattr(cli, "load_settings", lambda **_: with_secret)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError(f"401 Client Error for url: https://api.adzuna.com/x?app_key={secret}")
+
+    monkeypatch.setattr(cli, "build_graph", boom)
+    result = runner.invoke(cli.app, ["run", "x", "--yes"])
+    assert result.exit_code == 1
+    assert secret not in result.output
+    assert "app_key=***" in result.output
+
+
+def test_ctrl_c_exits_with_130(use_settings, monkeypatch):
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "build_graph", interrupted)
+    result = runner.invoke(cli.app, ["run", "x", "--yes"])
+    assert result.exit_code == 130
+
+
+def test_graph_prints_and_writes_mermaid(tmp_path):
+    assert "assess_request" in runner.invoke(cli.app, ["graph"]).output
+    target = tmp_path / "graph.mmd"
+    assert runner.invoke(cli.app, ["graph", "--out", str(target)]).exit_code == 0
+    assert "render_brief" in target.read_text(encoding="utf-8")
+
+
+def test_doctor_reports_missing_keys_without_crashing(use_settings):
+    result = runner.invoke(cli.app, ["doctor"])
+    assert result.exit_code == 0, result.output
+    assert "GEMINI_API_KEY" in result.output
+    assert "problem" in result.output

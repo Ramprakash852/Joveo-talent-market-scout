@@ -1,0 +1,41 @@
+# --- Secrets: never commit real keys -------------------------------------
+.env
+.env.*
+!.env.example
+.env~
+#.env#
+.envrc
+**/.streamlit/secrets.toml
+.claude/settings.local.json
+
+# --- Assessment document: the rules forbid committing it ----------------
+Joveo_Talent_Agent_Assessment.pdf
+
+# --- Python --------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Local runtime data (checkpoints, caches, recordings, run outputs) ---
+.cache/
+.langgraph_api/
+runs/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.db
+
+# --- OS / editor ---------------------------------------------------------
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
