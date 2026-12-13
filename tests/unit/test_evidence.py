@@ -76,7 +76,7 @@ def framed(postings, readings, window=30):
 def test_the_audit_recomputes_every_figure_and_finds_them_all_matching():
     postings, readings = market_data()
     market, frame = framed(postings, readings)
-    result = audit(REQUEST, frame, market, postings, readings, ATTEMPTS, 30)
+    result = audit(REQUEST, POLICY, frame, market, postings, readings, ATTEMPTS, 30)
     assert result.problems == []
     assert result.checked > 60
     assert market.salary is not None and market.skills and market.top_employers[0].name == "Acme"
@@ -131,7 +131,7 @@ def tamper(field, change):
 def test_the_audit_catches_a_wrong_figure_or_wrong_ids(damage, problem):
     postings, readings = market_data()
     market, frame = damage(*framed(postings, readings))
-    result = audit(REQUEST, frame, market, postings, readings, ATTEMPTS, 30)
+    result = audit(REQUEST, POLICY, frame, market, postings, readings, ATTEMPTS, 30)
     assert any(p.startswith(problem) for p in result.problems), result.problems
 
 
@@ -142,7 +142,7 @@ def test_the_audit_checks_the_values_the_words_show_and_that_cited_ids_exist():
     ghost = frame.facts[1].model_copy(update={"ids": [*frame.facts[1].ids, "nope"]})
     outlook = frame.outlook.model_copy(update={"values": {**frame.outlook.values, "employers_30d": "99"}})
     bad = frame.model_copy(update={"facts": [demand, ghost, *frame.facts[2:]], "outlook": outlook})
-    problems = audit(REQUEST, bad, market, postings, readings, ATTEMPTS, 30).problems
+    problems = audit(REQUEST, POLICY, bad, market, postings, readings, ATTEMPTS, 30).problems
     assert any(p.startswith("shown {evidence} (demand): the brief has '37'") for p in problems)
     assert any(p.startswith(f"{ghost.id}: posting ids exist") for p in problems)
     assert any(p.startswith("outlook: employers in the last 30 days") for p in problems)
@@ -232,7 +232,7 @@ def test_the_audit_also_holds_without_a_pay_band_and_with_a_level_requested():
     assert market.salary is None and market.salary_disclosed_ids == ["p000", "p004"]
     pay = next(f for f in frame.facts if f.id == "pay")
     assert pay.ids == ["p000", "p004"]  # cited even without a band
-    assert audit(REQUEST, frame, market, few_paid, readings, ATTEMPTS, 30).problems == []
+    assert audit(REQUEST, POLICY, frame, market, few_paid, readings, ATTEMPTS, 30).problems == []
 
     senior = REQUEST.model_copy(update={"seniority": "senior"})
     readings = [
@@ -242,4 +242,24 @@ def test_the_audit_also_holds_without_a_pay_band_and_with_a_level_requested():
     frame = frame_brief(senior, POLICY, market, None, ATTEMPTS)
     levels = next(f for f in frame.facts if f.id == "seniority")
     assert set(levels.ids) - set(market.evidence_ids) == {"p001", "p002"}  # other levels count in the mix
-    assert audit(senior, frame, market, postings, readings, ATTEMPTS, 30).problems == []
+    assert audit(senior, POLICY, frame, market, postings, readings, ATTEMPTS, 30).problems == []
+
+
+def test_the_audit_mirrors_the_salary_screening_and_skill_employers():
+    postings, readings = market_data()
+    odd = {"p004": 30_000, "p008": 9_000_000}  # monthly, and an extra zero
+    postings = [
+        p.model_copy(update={"salary_min": odd[p.id], "salary_max": odd[p.id]}) if p.id in odd else p
+        for p in postings
+    ]
+    market, frame = framed(postings, readings)
+    assert (market.salary_not_annual_ids, market.salary_typo_ids) == (["p004"], ["p008"])
+    assert audit(REQUEST, POLICY, frame, market, postings, readings, ATTEMPTS, 30).problems == []
+    hidden = market.model_copy(update={"salary_typo_ids": []})
+    problems = audit(REQUEST, POLICY, frame, hidden, postings, readings, ATTEMPTS, 30).problems
+    assert any(p.startswith("salaries left out as typos") for p in problems)
+    skills = [market.skills[0].model_copy(update={"employers": 1}), *market.skills[1:]]
+    problems = audit(
+        REQUEST, POLICY, frame, market.model_copy(update={"skills": skills}), postings, readings, ATTEMPTS, 30
+    ).problems  # noqa: E501
+    assert any("employers" in p and p.startswith("skill '") for p in problems)

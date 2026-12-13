@@ -142,14 +142,15 @@ def test_each_role_gets_its_documented_models_and_settings():
     assert [model_name(m) for m in bundle.reason.models] == [s.gemini_fast_model, s.groq_reason_model]
     assert [model_name(m) for m in bundle.extract.models] == [s.gemini_fast_model, s.groq_extract_model]
     assert [model_name(m) for m in bundle.brief.models] == [
-        s.gemini_brief_model,
-        s.gemini_fast_model,
+        s.gemini_fast_model,  # fast first: gemini-3.8-flash timed out with structured output (D87)
         s.groq_reason_model,
+        s.gemini_brief_model,
     ]
     reason_gemini, reason_groq = bundle.reason.models
     assert reason_gemini.reasoning_effort == "medium"  # tool calling needs some thinking
     assert bundle.extract.models[0].reasoning_effort == "minimal"
-    assert bundle.brief.models[0].reasoning_effort == "low"  # gemini-3.8-flash rejects "minimal"
+    assert bundle.brief.models[0].reasoning_effort == "medium"
+    assert bundle.brief.models[2].reasoning_effort == "low"  # gemini-3.8-flash rejects "minimal"
     assert (reason_gemini.max_retries, reason_groq.max_retries) == (2, 1)
     assert bundle.extract.models[1].max_tokens == 4096  # a 20-posting batch answer
 
@@ -194,3 +195,15 @@ def test_groq_reading_is_paced_by_tokens_not_requests():
     [groq_reader] = bundle.extract.models
     assert groq_reader.rate_limiter.requests_per_second == pytest.approx(read_calls_per_minute(settings) / 60)
     assert bundle.extract.stop_on_rate_limit and not bundle.reason.stop_on_rate_limit
+
+
+def test_failure_reasons_name_the_status_and_message_not_just_the_class():
+    from scout.llm import failure_reason
+
+    class ProviderError(Exception):
+        status_code = 503
+
+    reason = failure_reason(ProviderError("The model is overloaded. Please try again later.\nmore detail"))
+    assert reason == "ProviderError, HTTP 503: The model is overloaded. Please try again later."
+    assert failure_reason(ConnectionError()) == "ConnectionError"
+    assert len(failure_reason(ValueError("x" * 500))) < 230

@@ -176,3 +176,33 @@ def test_an_audit_mismatch_is_shown_in_the_brief_never_hidden(settings):
     assert clean.index("[Jobs](https://www.adzuna.in/) by Adzuna") < clean.index(
         "## Summary"
     )  # credited up top
+
+
+# --- Phase 13: a failed job search is reported as such, never as an empty market --------------
+def test_a_job_search_that_fails_outright_gives_an_honest_brief_without_an_llm_call(settings):
+    from scout.errors import JobSourceError
+
+    writer = fake_model()  # must not be called: there is nothing to write about
+    source = FakeSource(postings(45), fail={1: JobSourceError("the Adzuna quota is used up")})
+    out = run(settings, source, writer)
+    brief: Brief = out["brief"]
+    assert out["api_fatal"] and writer.prompts == []
+    assert len(source.calls) == 1  # fatal: no further titles, no broadening
+    assert brief.banner == (
+        "The job search failed before finding any postings: 'Data Analyst': the Adzuna quota is used up. "
+        "This brief has no market evidence; that does not mean there are no such jobs."
+    )
+    assert "Search problem: 'Data Analyst': the Adzuna quota is used up" in brief.run_notes.notes
+
+
+def test_a_job_search_that_stops_partway_keeps_its_postings_and_says_so(settings):
+    from scout.errors import JobSourceError
+
+    source = FakeSource(postings(60), fail={2: JobSourceError("Adzuna did not answer twice")})
+    out = run(settings, source, fake_model(draft_reply(GOOD)))
+    brief: Brief = out["brief"]
+    assert brief.market.evidence == 50  # page 1 was kept
+    assert brief.banner.startswith(
+        "The job search stopped early: 'Data Analyst': Adzuna did not answer twice."
+    )
+    assert brief.audit.problems == []

@@ -4,12 +4,11 @@ A human-in-the-loop AI agent, built with **LangGraph** and **LangChain**, that t
 ("Data Analyst, Bangalore") into a short, evidence-backed talent market brief: how many jobs are open,
 what they pay, which skills employers ask for, and how hard the role will be to hire.
 
-> **Status: Phase 12 of 15.** Intake, the clarification pause, search planning, the plan-review pause,
+> **Status: Phase 13 of 15.** Intake, the clarification pause, search planning, the plan-review pause,
 > the job search (live Adzuna API or offline recordings), repost removal, search broadening, the
-> analysis of each posting (batched, at any scale), the structured brief (JSON and Markdown) and its
-> evidence trail (an appendix of the postings behind each insight, and an audit of every figure) are
-> real. Still to come: failure-handling polish, sample runs and the write-up.
-> See [docs/DECISIONS.md](docs/DECISIONS.md) for the design decisions and trade-offs.
+> analysis of each posting (batched, at any scale), the structured brief with its evidence trail, and
+> failure handling across the run ([docs/FAILURES.md](docs/FAILURES.md)) are real. Still to come:
+> sample runs and the write-up. See [docs/DECISIONS.md](docs/DECISIONS.md) for the design decisions.
 
 ## Setup
 
@@ -125,6 +124,13 @@ scout evidence <thread> --rejected   # the postings left out, and why
 
 The brief writer was evaluated live on six markets, sentence by sentence; what it got wrong and what
 changed is in [docs/evals/brief.md](docs/evals/brief.md).
+
+**When things go wrong.** A run never crashes: it ends with a brief that says what went wrong, or stops
+where `scout resume` can continue. Python's banner at the top of the brief says why evidence is missing
+or weak (the job search failed or stopped early, too few postings, postings the LLM could not read, a
+widened place). Salaries that look hourly, monthly or mistyped are left out and counted; a requested
+currency other than the market's is named, not converted; a lead skill must be named by two employers.
+Every failure point, what you see and the test that proves it: [docs/FAILURES.md](docs/FAILURES.md).
 
 **Job data.** `JOBS_SOURCE=adzuna` searches the live Adzuna API: up to 50 postings per page, newest
 first, until the plan's target is reached, with at most 8 calls per run (`ADZUNA_MAX_CALLS_PER_RUN`) and

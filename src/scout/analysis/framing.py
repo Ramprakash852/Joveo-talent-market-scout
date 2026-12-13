@@ -87,6 +87,31 @@ def counts(items: Iterable[Count]) -> str:
     return ", ".join(f"{c.name} ({c.postings})" for c in items)
 
 
+def skill_counts(items: Iterable[Count]) -> str:
+    """'SQL (5)'; when fewer employers than postings: 'AI (2 postings, 1 employer)' (D84)."""
+
+    def one(c: Count) -> str:
+        if c.employers is not None and c.employers < c.postings:
+            return (
+                f"{c.name} ({c.postings} postings, {c.employers} employer{'' if c.employers == 1 else 's'})"
+            )
+        return f"{c.name} ({c.postings})"
+
+    return ", ".join(one(c) for c in items)
+
+
+def _left_out(market: MarketStats, values: dict[str, str]) -> str:
+    """'; 2 left out as probably hourly or monthly; 1 left out as probably a typo' (D83)."""
+    text = ""
+    if market.salary_not_annual_ids:
+        values["pay_not_annual"] = number(len(market.salary_not_annual_ids))
+        text += "; {pay_not_annual} left out as probably hourly or monthly"
+    if market.salary_typo_ids:
+        values["pay_typos"] = number(len(market.salary_typo_ids))
+        text += "; {pay_typos} left out as probably typos"
+    return text
+
+
 # --- Where the evidence comes from ----------------------------------------------------------
 def place_widened(attempts: Sequence[SearchAttempt]) -> bool:
     """Did a broadened search look beyond the first search's place (D60)?"""
@@ -294,9 +319,7 @@ def build_facts(
             "disclosed_share": percent(market.salary_disclosed / n),
         }
         detail = "{pay_basis} of {pay_n} salaries, median {pay_median}"
-        if band.excluded:
-            values["pay_excluded"] = number(band.excluded)
-            detail += "; {pay_excluded} left out as probably not annual"
+        detail += _left_out(market, values)
         add(
             "pay",
             "Pay",
@@ -309,7 +332,18 @@ def build_facts(
         )
     else:
         values = {"disclosed": number(market.salary_disclosed), "evidence": evidence}
-        if market.salary_disclosed:
+        left_out = len(market.salary_not_annual_ids) + len(market.salary_typo_ids)
+        if market.salary_disclosed and left_out:
+            values |= {
+                "usable": number(market.salary_disclosed - left_out),
+                "min_salaries": number(policy.min_disclosed_salaries),
+            }
+            statement = (
+                "{disclosed} of the {evidence} postings disclose a salary, but only {usable} look like "
+                "comparable annual figures (" + _left_out(market, values).lstrip("; ") + "), too few for a "
+                "pay band (the minimum is {min_salaries})."
+            )
+        elif market.salary_disclosed:
             values["min_salaries"] = number(policy.min_disclosed_salaries)
             statement = (
                 "Only {disclosed} of the {evidence} postings disclose a salary, too few for a pay band "
@@ -330,7 +364,7 @@ def build_facts(
     named = market.skills_named_in
     if named:
         top = market.skills[:5]
-        values = {"skills_named_in": number(named), "evidence": evidence, "top_skills": counts(top)}
+        values = {"skills_named_in": number(named), "evidence": evidence, "top_skills": skill_counts(top)}
         add(
             "skills",
             "Skills",
@@ -420,18 +454,25 @@ def title_options(request: HiringRequest, market: MarketStats) -> list[str]:
     return options[:MAX_TITLE_OPTIONS]
 
 
+def _employers_naming(count: Count) -> int:
+    return count.employers if count.employers is not None else count.postings  # saved before D84
+
+
 def lead_skills(market: MarketStats) -> tuple[list[Count], str]:
-    """Skills named in at least 2 evidence postings, and how far to trust them (D65: evidence only)."""
-    lead = [c for c in market.skills if c.postings >= 2][:LEAD_SKILLS]
+    """Skills named by at least 2 different employers (one employer's boilerplate, repeated across
+    its ads, counts once: D84), and how far to trust them (D65: evidence only)."""
     named, n = market.skills_named_in, market.evidence
+    lead = [c for c in market.skills if c.postings >= 2 and _employers_naming(c) >= 2][:LEAD_SKILLS]
+    one_employer = [c.name for c in market.skills if c.postings >= 2 and _employers_naming(c) < 2]
+    dropped = f"; left out, named by one employer only: {', '.join(one_employer)}" if one_employer else ""
     if not named:
         return [], "no posting names a skill in the part of the ad Adzuna shows, so there is no list"
     if not lead:
-        return [], f"no skill is named in more than one posting ({named} of {n} postings name any)"
+        return [], f"no skill is named by two or more employers ({named} of {n} postings name any){dropped}"
     level, _ = confidence(named, covers=(named, n))
     if level == "low":
-        return lead, f"directional: only {named} of {n} postings name a skill"
-    return lead, f"named in {named} of {n} postings ({level} confidence)"
+        return lead, f"directional: only {named} of {n} postings name a skill{dropped}"
+    return lead, f"named in {named} of {n} postings ({level} confidence){dropped}"
 
 
 # --- The frame ------------------------------------------------------------------------------
@@ -457,17 +498,40 @@ def banner(
     attempts: Sequence[SearchAttempt],
     local: MarketStats | None = None,
     place: str = "",
+    search_problem: str | None = None,
 ) -> str | None:
-    """Python's warning at the top of the brief (D61, D79): thin or no evidence, or a search that
-    looked beyond the requested place. Never left to the LLM."""
+    """Python's warning at the top of the brief (D61, D79, D82), never left to the LLM: why
+    evidence is missing (the job search failed, no recordings offline), thin evidence, postings
+    the LLM could not read, and a search that looked beyond the requested place."""
     searches = f"{len(attempts)} search{'' if len(attempts) == 1 else 'es'} ({_searches(attempts)})"
-    if status == "none":
-        return f"No postings for this job were found after {searches}. This brief has no market evidence."
+    no_recordings = any("(none found)" in a.source for a in attempts)
     notes = []
+    if status == "none":
+        if search_problem:
+            return (
+                f"The job search failed before finding any postings: {search_problem}. This brief has no "
+                "market evidence; that does not mean there are no such jobs."
+            )
+        if no_recordings:
+            return (
+                "Offline mode has no recorded postings to search, so this brief has no market evidence. "
+                "Run a live search first (JOBS_SOURCE=adzuna)."
+            )
+        return f"No postings for this job were found after {searches}. This brief has no market evidence."
+    if search_problem:
+        notes.append(
+            f"The job search stopped early: {search_problem}. The figures cover only the postings "
+            "fetched before that."
+        )
     if status == "thin":
         notes.append(
             f"Insufficient evidence: only {market.evidence} postings are this job (confident findings need "
             f"{policy.min_relevant_postings}) after {searches}. Treat every finding as directional."
+        )
+    if market.distinct and market.not_read / market.distinct >= UNREAD_FROM:
+        notes.append(
+            f"{market.not_read} of the {market.distinct} postings could not be read by the LLM, so every "
+            "finding is one confidence level lower."
         )
     if local is not None:
         wider = ", ".join(
@@ -506,9 +570,11 @@ def frame_brief(
     market: MarketStats,
     local: MarketStats | None,
     attempts: Sequence[SearchAttempt],
+    search_problem: str | None = None,
 ) -> BriefFrame:
     """Everything Python decides before the LLM writes. `local`: the requested place alone,
-    when the search widened the place (the outlook is judged there, D60)."""
+    when the search widened the place (the outlook is judged there, D60). `search_problem`: why
+    the job search stopped, when an API error stopped it (D82)."""
     unread_share = market.not_read / market.distinct if market.distinct else 0.0
     facts = build_facts(request, policy, market, local, attempts, unread_share=unread_share)
     outlook = hiring_outlook(request, local or market, request.location, unread_share=unread_share)
@@ -528,7 +594,7 @@ def frame_brief(
     skills, skills_note = lead_skills(market)
     return BriefFrame(
         evidence_status=status,
-        banner=banner(status, market, policy, attempts, local, request.location),
+        banner=banner(status, market, policy, attempts, local, request.location, search_problem),
         facts=facts,
         outlook=outlook,
         general=general,
@@ -536,4 +602,16 @@ def frame_brief(
         lead_skills=skills,
         skills_note=skills_note,
         summary=summary_template(status, facts, local is not None),
+        currency_note=currency_note(request),
+    )
+
+
+def currency_note(request: HiringRequest) -> str | None:
+    """The request asked for another currency: say so, never convert silently (user decision, D85)."""
+    shown = request.market.currency
+    if request.currency == shown:
+        return None
+    return (
+        f"You asked for {request.currency}; salaries are shown in {shown}, as the employers in "
+        f"{request.market.name} wrote them. This agent does not convert currencies."
     )

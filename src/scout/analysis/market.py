@@ -30,9 +30,20 @@ TOP_TITLES = 5
 TOP_EMPLOYERS = 5
 PACE_WINDOW_DAYS = 30  # pace and the outlook's employer count look at the 30 days before the newest
 RECENT_DAYS = 7
-# A disclosed salary whose midpoint is under this share of the median is probably monthly or
-# hourly, not annual (every disclosed figure measured so far looked annual: an assumption).
+# Salaries are assumed annual (every disclosed figure recorded so far looked annual). A figure is
+# left out, and counted, when it is probably not an annual salary (D83):
+#  - under the currency's ANNUAL_FLOOR: no full-time annual salary is that low, so it is probably
+#    hourly, daily or monthly (we do not convert: that would mean guessing the hours);
+#  - under a quarter of the median of the others: probably monthly;
+#  - over 4 times the median: probably a typo (an extra zero).
+# ASSUMPTION: the floors are rough lower bounds for a full-time annual salary in each currency.
+ANNUAL_FLOOR = {
+    "USD": 10_000, "GBP": 8_000, "EUR": 8_000, "CAD": 12_000, "AUD": 15_000, "NZD": 15_000,
+    "CHF": 20_000, "SGD": 10_000, "INR": 60_000, "BRL": 12_000, "MXN": 50_000, "PLN": 25_000,
+    "ZAR": 30_000,
+}  # fmt: skip
 NOT_ANNUAL_BELOW = 0.25
+TYPO_ABOVE = 4.0
 # Spellings of the same skill. Small and explicit on purpose: anything not listed is counted
 # under its own (folded) name.
 SKILL_ALIASES = {
@@ -105,15 +116,27 @@ def disclosed(posting: Posting) -> bool:
     return not posting.salary_is_predicted and _midpoint(posting) is not None
 
 
-def salary_band(postings: Sequence[Posting], currency: str, policy: RunPolicy) -> SalaryBand | None:
-    """A band from disclosed salaries: the median of midpoints, with p25-p75 when there are
-    10 or more, min-max when 3-9, and no band below policy.min_disclosed_salaries (P6)."""
+def screen_salaries(
+    postings: Sequence[Posting], currency: str
+) -> tuple[dict[str, float], list[str], list[str]]:
+    """(usable annual midpoints by id, ids probably not annual, ids probably typos)."""
     mids = {p.id: m for p in postings if disclosed(p) and (m := _midpoint(p)) is not None}
-    if len(mids) >= 3:  # the magnitude check needs a median to compare with
-        typical = statistics.median(mids.values())
-        kept = {i: m for i, m in mids.items() if m >= NOT_ANNUAL_BELOW * typical}
-    else:
-        kept = mids
+    floor = ANNUAL_FLOOR.get(currency, 0)
+    not_annual = {i for i, m in mids.items() if m < floor}
+    annual = {i: m for i, m in mids.items() if i not in not_annual}
+    typos: set[str] = set()
+    if len(annual) >= 3:  # the relative checks need a median to compare with
+        typical = statistics.median(annual.values())
+        not_annual |= {i for i, m in annual.items() if m < NOT_ANNUAL_BELOW * typical}
+        typos = {i for i, m in annual.items() if m > TYPO_ABOVE * typical}
+    kept = {i: m for i, m in annual.items() if i not in not_annual | typos}
+    return kept, sorted(not_annual), sorted(typos)
+
+
+def salary_band(postings: Sequence[Posting], currency: str, policy: RunPolicy) -> SalaryBand | None:
+    """A band from disclosed annual salaries: the median of midpoints, with p25-p75 when there are
+    10 or more, min-max when 3-9, and no band below policy.min_disclosed_salaries (P6)."""
+    kept, not_annual, typos = screen_salaries(postings, currency)
     if len(kept) < policy.min_disclosed_salaries:
         return None
     values = sorted(kept.values())
@@ -127,13 +150,15 @@ def salary_band(postings: Sequence[Posting], currency: str, policy: RunPolicy) -
     return SalaryBand(
         currency=currency,
         disclosed=n,
-        excluded=len(mids) - n,
+        excluded=len(not_annual) + len(typos),
         low=low,
         median=median,
         high=high,
         basis=basis,
         confidence="low" if n < 10 else "medium" if n < 30 else "high",
         ids=sorted(kept),
+        excluded_not_annual=len(not_annual),
+        excluded_high=len(typos),
     )
 
 
@@ -150,6 +175,11 @@ def _counts(groups: dict[str, list[str]], names: dict[str, str], total: int, top
 def _display_names(spellings: dict[str, Counter]) -> dict[str, str]:
     """The most common spelling of each key (ties by spelling, so the result is stable)."""
     return {key: min(c, key=lambda s: (-c[s], s)) for key, c in spellings.items()}
+
+
+def _employers(postings: Iterable[Posting]) -> int:
+    """Distinct employers; a posting without one counts as its own (it cannot be shown to repeat)."""
+    return len({fold(p.company).strip() if p.company else f"#{p.id}" for p in postings})
 
 
 def _ids_by(postings: Iterable[Posting], key) -> dict[str, list[str]]:
@@ -228,6 +258,7 @@ def market_stats(
         last_30 = [p for p in evidence if age.get(p.id, 0.0) <= PACE_WINDOW_DAYS]
     dated_30 = [age[p.id] for p in last_30 if p.id in age]
 
+    _, not_annual, typos = screen_salaries(evidence, request.market.currency)
     return MarketStats(
         distinct=len(distinct),
         read=len(read_postings),
@@ -237,12 +268,17 @@ def market_stats(
         evidence_ids=sorted(p.id for p in evidence),
         by_title=by_title,
         titles=_counts(titles, _display_names(title_spellings), n, TOP_TITLES),
-        skills=_counts(skills, _display_names(skill_spellings), n, TOP_SKILLS),
+        skills=[
+            c.model_copy(update={"employers": _employers(by_id[i] for i in c.ids)})
+            for c in _counts(skills, _display_names(skill_spellings), n, TOP_SKILLS)
+        ],
         skills_named_in=named_in,
         skills_dropped=dropped,
         salary=salary_band(evidence, request.market.currency, policy),
         salary_disclosed=sum(disclosed(p) for p in evidence),
         salary_disclosed_ids=sorted(p.id for p in evidence if disclosed(p)),
+        salary_not_annual_ids=not_annual,
+        salary_typo_ids=typos,
         salary_estimates_ignored=sum(p.salary_is_predicted and _midpoint(p) is not None for p in evidence),
         employers=len(employers),
         top_employer=top_employers[0] if top_employers else None,

@@ -235,3 +235,67 @@ def test_a_posting_is_local_when_its_area_or_location_names_the_place():
     assert is_local(Posting(id="b", title="x", location="Bangalore, Karnataka"), places)
     assert not is_local(Posting(id="c", title="x", area=["India", "Karnataka", "Mysore"]), places)
     assert is_local(Posting(id="d", title="x", area=["US", "Texas", "Austin"]), {"texas"})
+
+
+# --- Phase 13: why evidence is missing, salaries, skills, currency ---------------------------
+def test_a_failed_search_is_never_reported_as_an_empty_market():
+    failed = frame_brief(
+        REQUEST, POLICY, MarketStats(), None, [attempt(listed=0)], "'Data Analyst': quota used"
+    )
+    assert failed.banner.startswith(
+        "The job search failed before finding any postings: 'Data Analyst': quota"
+    )
+    assert "that does not mean there are no such jobs" in failed.banner
+    partial = frame_brief(REQUEST, POLICY, stats(), None, [attempt()], "Adzuna did not answer twice")
+    assert partial.banner.startswith("The job search stopped early: Adzuna did not answer twice.")
+
+
+def test_offline_mode_without_recordings_says_so():
+    empty = attempt(listed=0).model_copy(update={"source": "offline recordings (none found)"})
+    frame = frame_brief(REQUEST, POLICY, MarketStats(), None, [empty])
+    assert frame.banner.startswith("Offline mode has no recorded postings to search")
+
+
+def test_many_unread_postings_are_in_the_banner():
+    frame = frame_brief(REQUEST, POLICY, stats(not_read=17, distinct=85), None, [attempt()])
+    assert "17 of the 85 postings could not be read by the LLM" in frame.banner
+    assert frame_brief(REQUEST, POLICY, stats(not_read=16, distinct=85), None, [attempt()]).banner is None
+
+
+def test_left_out_salaries_are_named_in_the_pay_finding():
+    market = stats(salary_not_annual_ids=["a", "b"], salary_typo_ids=["c"])
+    pay = next(f for f in build_facts(REQUEST, POLICY, market, None, [attempt()]) if f.id == "pay")
+    assert "{pay_not_annual} left out as probably hourly or monthly" in pay.statement
+    assert (pay.values["pay_not_annual"], pay.values["pay_typos"]) == ("2", "1")
+    no_band = stats(salary=None, salary_disclosed=4, salary_not_annual_ids=["a", "b"])
+    pay = next(f for f in build_facts(REQUEST, POLICY, no_band, None, []) if f.id == "pay")
+    assert pay.statement.startswith(
+        "{disclosed} of the {evidence} postings disclose a salary, but only {usable}"
+    )
+    assert pay.values["usable"] == "2"
+
+
+def test_lead_skills_need_two_employers_and_say_what_was_left_out():
+    market = stats(
+        skills=[
+            count("SQL", 5).model_copy(update={"employers": 4}),
+            count("AI", 2).model_copy(update={"employers": 1}),
+        ]
+    )
+    skills, note = lead_skills(market)
+    assert [s.name for s in skills] == ["SQL"]
+    assert note.endswith("; left out, named by one employer only: AI")
+    top = next(f for f in build_facts(REQUEST, POLICY, market, None, []) if f.id == "skills").values[
+        "top_skills"
+    ]
+    assert top == "SQL (5 postings, 4 employers), AI (2 postings, 1 employer)"
+
+
+def test_another_requested_currency_is_named_not_converted():
+    usd = REQUEST.model_copy(update={"currency": "USD"})
+    frame = frame_brief(usd, POLICY, stats(), None, [attempt()])
+    assert frame.currency_note == (
+        "You asked for USD; salaries are shown in INR, as the employers in India wrote them. "
+        "This agent does not convert currencies."
+    )
+    assert frame_brief(REQUEST, POLICY, stats(), None, [attempt()]).currency_note is None

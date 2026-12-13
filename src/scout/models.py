@@ -369,6 +369,7 @@ class Count(_Model):
     postings: int
     share: float  # of the evidence set, 0-1
     ids: list[str]
+    employers: int | None = None  # distinct employers among them (skills only, D84)
 
 
 class TitleYield(_Model):
@@ -384,13 +385,15 @@ class SalaryBand(_Model):
 
     currency: str
     disclosed: int  # salaries used
-    excluded: int  # dropped by the magnitude check (probably not annual)
+    excluded: int  # left out: excluded_not_annual + excluded_high
     low: float
     median: float
     high: float
     basis: Literal["p25-p75", "min-max"]
     confidence: Literal["low", "medium", "high"]
     ids: list[str]
+    excluded_not_annual: int = 0  # under the currency's annual floor, or under a quarter of the median
+    excluded_high: int = 0  # over 4 times the median: probably a typo (D83)
 
 
 class MarketStats(_Model):
@@ -412,6 +415,8 @@ class MarketStats(_Model):
     salary: SalaryBand | None = None
     salary_disclosed: int = 0  # evidence postings with an employer-disclosed salary
     salary_disclosed_ids: list[str] = Field(default_factory=list)  # their ids (also when there is no band)
+    salary_not_annual_ids: list[str] = Field(default_factory=list)  # left out: probably hourly or monthly
+    salary_typo_ids: list[str] = Field(default_factory=list)  # left out: over 4 times the median
     salary_estimates_ignored: int = 0  # evidence postings with only an Adzuna estimate
     employers: int = 0
     top_employer: Count | None = None  # = top_employers[0]; kept so earlier checkpoints still load
@@ -477,6 +482,7 @@ class BriefFrame(_Model):
     lead_skills: list[Count]  # skills named in at least 2 evidence postings, most common first
     skills_note: str  # e.g. "directional: only 12 of 48 postings name a skill"
     summary: str  # Python's own summary, with {placeholders} (the template uses it)
+    currency_note: str | None = None  # the request asked for another currency: not converted (D85)
 
 
 # What the LLM returns. Descriptions are written for the model (they are part of the schema).

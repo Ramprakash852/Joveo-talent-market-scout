@@ -340,3 +340,10 @@ def test_evidence_rejects_an_unknown_finding_or_thread(use_settings, monkeypatch
     assert unknown.exit_code == 2 and "unknown finding 'salary'" in " ".join(unknown.output.split())
     missing = runner.invoke(cli.app, ["evidence", "000000000000"])
     assert missing.exit_code != 0 and "No saved run" in missing.output
+
+
+def test_no_llm_key_stops_before_the_run_with_a_clear_message(settings, monkeypatch):
+    monkeypatch.setattr(cli, "load_settings", lambda **_: settings)  # no keys at all, real build_llms
+    result = runner.invoke(cli.app, ["run", "Data Analyst, Bangalore", "--yes"])
+    assert result.exit_code == 2
+    assert "No LLM key configured. Set GEMINI_API_KEY and/or GROQ_API_KEY in .env." in result.output

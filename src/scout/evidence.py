@@ -21,9 +21,11 @@ from urllib.parse import urlsplit
 
 from scout.analysis.framing import days, is_local, local_places, money, number, percent
 from scout.analysis.market import (
+    ANNUAL_FLOOR,
     NOT_ANNUAL_BELOW,
     PACE_WINDOW_DAYS,
     RECENT_DAYS,
+    TYPO_ABOVE,
     disclosed,
     fits_level,
     is_grounded,
@@ -40,6 +42,7 @@ from scout.models import (
     MarketStats,
     Posting,
     PostingReading,
+    RunPolicy,
     SearchAttempt,
 )
 
@@ -147,6 +150,7 @@ def _groups(
 
 def audit(
     request: HiringRequest,
+    policy: RunPolicy,
     frame: BriefFrame,
     market: MarketStats,
     postings: Sequence[Posting],
@@ -187,6 +191,9 @@ def audit(
         )
         a.same(f"skill '{count.name}': its postings", count.ids, named)
         a.same(f"skill '{count.name}': count", count.postings, len(named))
+        if count.employers is not None:  # one employer's boilerplate counts once in the lead list (D84)
+            by = {fold(by_id[i].company).strip() if by_id[i].company else f"#{i}" for i in named}
+            a.same(f"skill '{count.name}': employers", count.employers, len(by))
     naming = [p for p in evidence if any(is_grounded(s, p) for s in read[p.id].skills)]
     a.same("postings naming a skill", market.skills_named_in, len(naming))
 
@@ -210,13 +217,29 @@ def audit(
     # Pay: employer-disclosed salaries only, re-derived from the postings' own figures.
     paid = [p for p in evidence if disclosed(p)]
     a.same("disclosed salaries", market.salary_disclosed_ids, sorted(p.id for p in paid))
+    # The screening rules (D83), applied here on their own: the annual floor, then a quarter and
+    # four times the median of what is left.
+    mids = {p.id: _midpoint(p) for p in paid}
+    floor = ANNUAL_FLOOR.get(request.market.currency, 0)
+    low_ids = {i for i, m in mids.items() if m < floor}
+    annual = {i: m for i, m in mids.items() if i not in low_ids}
+    high_ids: set[str] = set()
+    if len(annual) >= 3:
+        typical = statistics.median(annual.values())
+        low_ids |= {i for i, m in annual.items() if m < NOT_ANNUAL_BELOW * typical}
+        high_ids = {i for i, m in annual.items() if m > TYPO_ABOVE * typical}
+    kept = {i: m for i, m in annual.items() if i not in low_ids | high_ids}
+    a.same("salaries left out as not annual", market.salary_not_annual_ids, sorted(low_ids))
+    a.same("salaries left out as typos", market.salary_typo_ids, sorted(high_ids))
     band = market.salary
+    a.same(
+        "a pay band only from enough usable salaries",
+        band is not None,
+        len(kept) >= policy.min_disclosed_salaries,
+    )
     if band is not None:
-        mids = {p.id: _midpoint(p) for p in paid}
-        typical = statistics.median(mids.values()) if len(mids) >= 3 else 0.0
-        kept = {i: m for i, m in mids.items() if m >= NOT_ANNUAL_BELOW * typical}
         a.same("pay band: its salaries", band.ids, sorted(kept))
-        a.same("pay band: salaries left out", band.excluded, len(mids) - len(kept))
+        a.same("pay band: salaries left out", band.excluded, len(low_ids) + len(high_ids))
         if kept:
             low, median, high = _band(sorted(kept.values()))
             a.close("pay band: low", band.low, low)
@@ -262,6 +285,12 @@ def audit(
             "pay_n": number(len(band.ids)),
             "disclosed_share": percent(len(paid) / n) if n else "0%",
         }
+    if low_ids:
+        expected["pay_not_annual"] = number(len(low_ids))
+    if high_ids:
+        expected["pay_typos"] = number(len(high_ids))
+    if band is None and (low_ids or high_ids):
+        expected["usable"] = number(len(kept))
     for fact in frame.facts:
         for key, value in fact.values.items():
             if key in expected:

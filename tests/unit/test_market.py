@@ -12,6 +12,7 @@ from scout.analysis.market import (
     is_grounded,
     market_stats,
     salary_band,
+    screen_salaries,
     skill_key,
 )
 from scout.models import HiringRequest, Posting, PostingReading, RunPolicy
@@ -196,3 +197,54 @@ def test_pace_and_the_outlooks_employer_count_look_at_the_last_30_days_only():
     assert stats.share_last_7_days == 3 / 6  # of the 6 DATED postings from the last 30 days
     assert [(c.name, c.postings) for c in stats.top_employers][:2] == [("Big Co", 3), ("Co 3", 1)]
     assert stats.top_employer == stats.top_employers[0]
+
+
+# --- Salary screening (D83) ------------------------------------------------------------------
+def pay(i, low, high=None):
+    return Posting(
+        id=f"s{i}", title="Data Analyst", salary_min=low, salary_max=high or low, salary_is_predicted=False
+    )
+
+
+def test_hourly_or_monthly_figures_under_the_annual_floor_are_left_out_and_counted():
+    usd = [pay(1, 25), pay(2, 30), pay(3, 80_000), pay(4, 90_000), pay(5, 100_000)]
+    band = salary_band(usd, "USD", POLICY)
+    assert (band.low, band.high, band.disclosed) == (80_000, 100_000, 3)
+    assert (band.excluded, band.excluded_not_annual, band.excluded_high) == (2, 2, 0)
+    inr_monthly = [pay(1, 50_000), pay(2, 1_200_000), pay(3, 1_400_000), pay(4, 1_500_000)]
+    assert salary_band(inr_monthly, "INR", POLICY).excluded_not_annual == 1  # 50,000 a month
+
+
+def test_mixed_periods_never_make_a_band_out_of_hourly_figures():
+    """Before D83, [25, 30, 80,000] gave a band of 25 - 80,000 (the median was 30)."""
+    assert salary_band([pay(1, 25), pay(2, 30), pay(3, 80_000)], "USD", POLICY) is None
+    kept, not_annual, typos = screen_salaries([pay(1, 25), pay(2, 30), pay(3, 80_000)], "USD")
+    assert (list(kept), not_annual, typos) == (["s3"], ["s1", "s2"], [])
+
+
+def test_a_figure_over_four_times_the_median_is_left_out_as_a_typo():
+    inr = [pay(1, 800_000), pay(2, 900_000), pay(3, 1_000_000), pay(4, 9_000_000)]
+    band = salary_band(inr, "INR", POLICY)
+    assert (band.high, band.excluded_high, band.ids) == (1_000_000, 1, ["s1", "s2", "s3"])
+
+
+def test_screened_salaries_are_recorded_in_the_stats():
+    postings_ = [
+        posting(i, salary_min=v, salary_max=v, salary_is_predicted=False)
+        for i, v in enumerate([20, 700_000, 800_000, 900_000, 9_000_000])
+    ]  # noqa: E501
+    readings = [reading(i) for i in range(5)]
+    stats = market_stats(REQUEST, POLICY, postings_, readings, [], ["Data Analyst"])
+    assert (stats.salary_not_annual_ids, stats.salary_typo_ids) == (["p0"], ["p4"])
+    assert stats.salary.ids == ["p1", "p2", "p3"]
+
+
+def test_skills_record_how_many_employers_name_them():
+    postings_ = [
+        posting(1, text="AI and SQL", company="Eurofins"),
+        posting(2, text="AI and SQL", company="Eurofins"),  # the same boilerplate, another job
+        posting(3, text="SQL", company="Other"),
+    ]
+    readings = [reading(i, skills=["AI", "SQL"]) for i in (1, 2)] + [reading(3, skills=["SQL"])]
+    stats = market_stats(REQUEST, POLICY, postings_, readings, [], ["Data Analyst"])
+    assert [(s.name, s.postings, s.employers) for s in stats.skills] == [("SQL", 3, 2), ("AI", 2, 1)]

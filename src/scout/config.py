@@ -47,7 +47,7 @@ class Settings(BaseSettings):
 
     # --- Models per role (free tiers; see docs/DECISIONS.md) ---
     gemini_fast_model: str = "gemini-3.5-flash-lite"  # assess, plan, broaden, extract
-    gemini_brief_model: str = "gemini-3.8-flash"  # one call per run (small daily quota)
+    gemini_brief_model: str = "gemini-3.8-flash"  # the brief's last resort: slow with structured output (D87)
     groq_reason_model: str = "openai/gpt-oss-120b"  # fallback for assess/plan/brief
     groq_extract_model: str = "openai/gpt-oss-20b"  # fallback for extraction (separate quota)
     gemini_rpm: float = Field(default=10, gt=0)  # client-side limit, below the free tier

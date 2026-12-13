@@ -228,3 +228,17 @@ def test_the_few_postings_hedge_is_rejected_when_no_posting_says():
     zero = draft(insights=[*draft().insights[:1], InsightDraft(fact="pay", text=text), *draft().insights[2:]])
     assert any("no posting says" in p for p in check_draft(zero, none_paid))
     assert not any("no posting says" in p for p in check_draft(draft(), FRAME))  # 5 disclose: the hedge fits
+
+
+def test_the_currency_note_reaches_the_prompt_and_the_header():
+    from scout.prompts import brief_messages
+
+    usd = REQUEST.model_copy(update={"currency": "USD"})
+    frame = frame_brief(usd, POLICY, stats(), None, [attempt()])
+    prompt = brief_messages(usd, frame)[1].content
+    assert "salaries: in INR (You asked for USD;" in prompt and "Never write another currency." in prompt
+    result = compose(
+        request=usd, frame=frame, draft=template_draft(frame), written_by="template",
+        market=stats(), notes=notes(), generated_at=NOW, postings={}, audit=CLEAN,
+    )  # fmt: skip
+    assert "salaries in INR (you asked for USD: not converted)" in to_markdown(result)

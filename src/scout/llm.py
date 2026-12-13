@@ -4,7 +4,7 @@ Roles (docs/DECISIONS.md D21):
   reason  - intake (read the request): Gemini flash-lite (thinking "medium") -> Groq gpt-oss-120b
   plan    - search planning (a search_jobs tool call): the same two models, as its own role
   extract - per-posting analysis:  Gemini flash-lite (thinking "minimal") -> Groq gpt-oss-20b
-  brief   - the narrative:         Gemini 3.8 flash (thinking "low") -> flash-lite -> gpt-oss-120b
+  brief   - the narrative:         flash-lite (thinking "medium") -> gpt-oss-120b -> Gemini 3.8 flash (D87)
 
 Why our own loop instead of LangChain's `.with_fallbacks()` (D22):
 with_fallbacks re-raises the FIRST error, so "Gemini was down and Groq
@@ -56,6 +56,20 @@ def _answer_text(message: AIMessage | None) -> str:
     if message.tool_calls:
         return json.dumps([call["args"] for call in message.tool_calls], default=str)
     return message.content if isinstance(message.content, str) else json.dumps(message.content, default=str)
+
+
+def failure_reason(exc: BaseException) -> str:
+    """'GoogleAPIError, HTTP 503: The model is overloaded...': the class, the provider's status
+    when it gives one, and the first line of its message, short and redacted (D86). The class
+    name alone could not tell an overloaded model from a rejected parameter."""
+    status = (
+        getattr(exc, "status_code", None)
+        or getattr(getattr(exc, "response", None), "status_code", None)
+        or getattr(exc, "code", None)
+    )
+    first_line = next((line.strip() for line in str(exc).splitlines() if line.strip()), "")
+    parts = [type(exc).__name__] + ([f"HTTP {status}"] if isinstance(status, int) else [])
+    return ", ".join(parts) + (f": {scrub(first_line)[:200]}" if first_line else "")
 
 
 def _groq_error_body(exc: Exception) -> dict[str, Any]:
@@ -192,7 +206,7 @@ class ModelChain:
             try:
                 answer = runnable.invoke(list(messages))
             except Exception as exc:  # outage, quota, network or bad output: try the next model
-                log.warning("%s: %s failed (%s)", self.role, model_name(model), type(exc).__name__)
+                log.warning("%s: %s failed (%s)", self.role, model_name(model), failure_reason(exc))
                 if self.stop_on_rate_limit and isinstance(exc, (ModelRateLimitError, groq.RateLimitError)):
                     raise LLMQuotaError(
                         f"{self.role}: {model_name(model)} reported its rate limit or free quota. If it was "
@@ -218,7 +232,7 @@ class ModelChain:
                 return answer, self._answered(attempt.model)
             except Exception as exc:
                 log.warning(
-                    "%s: repair by %s failed (%s)", self.role, model_name(attempt.model), type(exc).__name__
+                    "%s: repair by %s failed (%s)", self.role, model_name(attempt.model), failure_reason(exc)
                 )
                 retries.append(_Attempt(attempt.model, exc))
         second = _ChainFailed(retries)
@@ -356,11 +370,13 @@ def build_llms(settings: Settings) -> LLMBundle:
             ),
             stop_on_rate_limit=True,
         ),
+        # The brief: flash-lite first (about 11 s, measured). gemini-3.8-flash took over 60 s with
+        # structured output and hit the deadline (HTTP 504), so it is now the last resort (D87).
         brief=chain(
             "brief",
-            gemini(brief, "low"),  # gemini-3.8-flash rejects "minimal"
             gemini(fast, "medium"),
             groq_model(settings.groq_reason_model, 4096),
+            gemini(brief, "low") if brief != fast else None,  # gemini-3.8-flash rejects "minimal"
         ),
     )
 

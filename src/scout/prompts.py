@@ -224,6 +224,8 @@ def brief_messages(
         "<request>",
         f"role: {_safe(request.role)} ({level}); place: {_safe(request.location)}, {request.market.name}",
         f"evidence: {frame.evidence_status}" + (f" ({_safe(frame.banner)})" if frame.banner else ""),
+        f"salaries: in {request.market.currency}"
+        + (f" ({_safe(frame.currency_note)} Never write another currency.)" if frame.currency_note else ""),
         "</request>",
         "",
         f"General placeholders: {_values(frame.general)}",

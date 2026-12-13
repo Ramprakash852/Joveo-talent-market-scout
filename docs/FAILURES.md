@@ -1,0 +1,75 @@
+# Failure modes: what goes wrong, what the user sees, and the test that proves it
+
+The agent must not crash or return garbage (assessment, step 6). Each row below names a failure, what
+happens, and the offline test that shows it (`tests/...::test_name`).
+
+Three rules hold throughout:
+- **A run never crashes.** It either finishes with a brief that says what went wrong, or it stops
+  in a state that can be resumed (`scout resume <thread>` continues from the last checkpoint).
+- **The brief's top banner is written by Python, never by the LLM.** It says why evidence is missing
+  or weak.
+- **Brief model failures cost wording, never facts.** Every figure is Python's.
+
+Exit codes: `0` a brief (possibly with a warning banner), `1` an error (resumable), `2` usage or
+configuration, `3` stopped without a brief (e.g. an unsupported country), `130` interrupted.
+
+## The job API (Adzuna)
+
+| Failure | What happens | Test |
+|---|---|---|
+| Bad key, used-up quota, unknown market (404), redirect, an answer we cannot read | Fatal: no more calls this run; postings already fetched are kept. Banner: "The job search failed before finding any postings: …" (never "no postings found") or "The job search stopped early: …" | `unit/test_adzuna.py::test_fatal_means_stop_searching_in_this_run`, `integration/test_brief.py::test_a_job_search_that_fails_outright_gives_an_honest_brief_without_an_llm_call`, `…::test_a_job_search_that_stops_partway_keeps_its_postings_and_says_so` |
+| Rate limit (HTTP 429) or quota wording | A quota error, never retried; as above | `unit/test_adzuna.py::test_quota_wording_is_read_only_where_it_cannot_be_our_query` |
+| Server error or read timeout | One counted retry. A second failure is fatal, as above | `unit/test_adzuna.py::test_a_read_timeout_reached_adzuna_so_it_is_counted_and_retried_once`, `integration/test_search_tool.py::test_an_outage_keeps_what_was_fetched_and_stops_searching` |
+| One title rejected (HTTP 400) | Only that title is skipped; the note says which | `integration/test_search_tool.py::test_a_rejected_query_skips_only_itself` |
+| Fatal error while broadening | The ladder stops; the brief uses what was found | `integration/test_broadening.py::test_a_fatal_error_while_broadening_stops_the_ladder` |
+| Per-run call budget reached | Stops before calling; noted | `unit/test_adzuna.py::test_the_per_run_budget_stops_before_calling` |
+| Crash or Ctrl+C mid-search | Resume replays this run's saved pages instead of paying again | `integration/test_broadening.py::test_a_crash_while_broadening_resumes_without_paying_twice` |
+| Malformed result or recording | Skipped; never fails a page or the run | `unit/test_offline.py::test_malformed_recordings_and_results_are_skipped` |
+| Offline mode with no recordings | Banner says so and how to record | `unit/test_framing.py::test_offline_mode_without_recordings_says_so` |
+
+## The LLMs
+
+| Failure | What happens | Test |
+|---|---|---|
+| No LLM key at all | Exit 2 before the run, with the fix | `integration/test_cli.py::test_no_llm_key_stops_before_the_run_with_a_clear_message` |
+| One model down or slow | The next model in the chain answers. The log names the provider's status and reason (D86): this found gemini-3.8-flash hitting a 504 deadline, now last in the brief chain (D87) | `unit/test_llm.py::test_outage_falls_back_to_the_next_model`, `…::test_failure_reasons_name_the_status_and_message_not_just_the_class` |
+| Intake: every model down | Stops, resumable, answers kept | `integration/test_intake.py::test_llm_outage_keeps_the_run_resumable` |
+| Intake: unusable answer | Stops with the reason (exit 3) | `integration/test_intake.py::test_unusable_model_output_stops_with_a_clear_reason` |
+| Planner: malformed tool call, or none / outage | One repair round; no usable call searches the role title; an outage is resumable | `integration/test_planning.py::test_a_malformed_tool_call_gets_one_repair_round`, `…::test_planner_outage_keeps_the_run_resumable` |
+| Reading: outage | Stops; resume reads only the unfinished batches | `integration/test_analysis.py::test_an_outage_in_one_batch_resumes_only_that_batch` |
+| Reading: rate limit or daily quota | Stops at once, resumable (user decision, D69) | `integration/test_analysis.py::test_a_quota_stop_midway_resumes_with_only_the_batches_left` |
+| Reading: no valid answer after a repair | That batch is recorded as unread and the run goes on. At 20% or more unread, a banner, and every finding one confidence level lower | `integration/test_analysis.py::test_a_batch_without_a_valid_answer_is_recorded_unread_and_the_run_goes_on`, `unit/test_framing.py::test_many_unread_postings_are_in_the_banner` |
+| Brief: a draft breaks Python's checks | One retry with the problems, then Python's template wording | `integration/test_brief.py::test_a_rejected_draft_is_rewritten_once_with_the_problems`, `…::test_a_draft_rejected_twice_falls_back_to_the_template` |
+| Brief: every model down | Template wording; the run notes say why | `integration/test_brief.py::test_every_brief_model_down_still_gives_a_complete_brief_without_retrying` |
+| Instructions planted in posting text | Treated as data (tagged and escaped); Markdown escaped; ignored in the live eval | `unit/test_report.py::test_text_from_postings_and_the_llm_cannot_inject_markup`, [evals/brief.md](evals/brief.md) |
+
+## The data
+
+| Failure | What happens | Test |
+|---|---|---|
+| No postings for the job (niche role, small place) | Broadens at most twice; then no LLM call and an honest brief | `integration/test_brief.py::test_no_postings_means_no_llm_call_and_an_honest_brief` |
+| Too few postings | Broadens (further back, then a wider place); under 30, an "insufficient evidence" banner | `integration/test_broadening.py::test_a_thin_city_widens_to_its_region_and_then_has_enough`, `unit/test_framing.py::test_thin_and_empty_evidence_get_python_banners` |
+| The place had to be widened | Banner, the requested place's own figures, outlook judged there | `integration/test_brief.py::test_a_widened_place_shows_the_place_itself_and_judges_the_outlook_there` |
+| No salary disclosed / too few | Says so; no band below 3 usable salaries | `unit/test_framing.py::test_no_band_and_no_skills_are_stated_honestly` |
+| Hourly or monthly figures, typos | Left out and counted (D83); never a band made of mixed periods | `unit/test_market.py::test_mixed_periods_never_make_a_band_out_of_hourly_figures`, `…::test_hourly_or_monthly_figures_under_the_annual_floor_are_left_out_and_counted`, `…::test_a_figure_over_four_times_the_median_is_left_out_as_a_typo` |
+| Another currency requested | Shown in the market's currency, with a note; no conversion (D85) | `unit/test_framing.py::test_another_requested_currency_is_named_not_converted`, `unit/test_report.py::test_the_currency_note_reaches_the_prompt_and_the_header` |
+| One employer's boilerplate repeated across its ads | Lead skills need two employers (D84) | `unit/test_framing.py::test_lead_skills_need_two_employers_and_say_what_was_left_out` |
+| A bug in our own counting | The audit lists it in the brief, never hidden (D78) | `integration/test_brief.py::test_an_audit_mismatch_is_shown_in_the_brief_never_hidden` |
+
+## Running the agent
+
+| Failure | What happens | Test |
+|---|---|---|
+| Ctrl+C or closed input | Exit 130, and the exact `scout resume` command | `integration/test_cli.py::test_ctrl_c_exits_with_130` |
+| A crash anywhere | Checkpoint after every step; `scout resume` continues | `integration/test_cli.py::test_resume_continues_a_crashed_run` |
+| Unknown thread id | A one-line error | `integration/test_cli.py::test_resume_unknown_thread` |
+| A country Adzuna does not cover | Asks for a covered one, then stops (exit 3) | `integration/test_intake.py::test_unsupported_market_is_asked_then_stops_with_a_clear_reason` |
+
+## Known gaps (not handled)
+
+- **The LLM can mix up two counts in a sentence.** For example "out of 66 listed, 48 are this role",
+  when 48 is out of the 85 read. That is meaning, which Python cannot check. Every figure is shown
+  with its basis and posting ids, so a reader can verify it ([evals/brief.md](evals/brief.md)).
+- **Salary periods are inferred from magnitude, not read from the ad.** A monthly figure above the
+  currency's annual floor and within a quarter of the median would pass. The floors are assumptions.
+- **Two scout processes at the same moment could lose an Adzuna call count** (D52).

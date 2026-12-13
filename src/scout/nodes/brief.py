@@ -68,7 +68,15 @@ def frame_brief(state: ScoutState) -> dict:
             approved_titles(state),
             window_days=search_window(state),
         )
-    return {"brief_frame": build_frame(request, policy, market, local, attempts)}
+    return {"brief_frame": build_frame(request, policy, market, local, attempts, search_problem(state))}
+
+
+def search_problem(state: ScoutState) -> str | None:
+    """Why the job search stopped, when an API error stopped it (D82): its last recorded error."""
+    if not state.get("api_fatal"):
+        return None
+    errors = state.get("fetch_errors", [])
+    return errors[-1] if errors else "the job API stopped answering"
 
 
 def write_brief(state: ScoutState, runtime: Runtime[ScoutContext]) -> dict:
@@ -113,6 +121,9 @@ def _notes(state: ScoutState, market: MarketStats, writer: str, why_template: st
     notes = [
         why_template or f"Words by {writer}; every number, confidence and the outlook label are Python's."
     ]
+    frame = BriefFrame.model_validate(state["brief_frame"])
+    if frame.currency_note:
+        notes.append(frame.currency_note)
     notes.append(
         "Confidence: high from 30 postings, medium from 10, low below; one level lower when a finding "
         "covers under half of the postings, includes a wider area, or 20% or more could not be read. "
@@ -168,6 +179,7 @@ def render_brief(state: ScoutState) -> dict:
     postings = [Posting.model_validate(p) for p in state.get("postings", [])]
     checked = audit(
         request,
+        state.get("policy") or RunPolicy(),
         frame,
         market,
         postings,

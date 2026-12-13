@@ -268,7 +268,9 @@ def to_markdown(brief: Brief) -> str:
     out = [
         f"# Talent market brief: {md(r.role)} in {md(r.location)}, {md(r.market.name)}",
         "",
-        f"_{brief.generated_at:%Y-%m-%d}{md(level)}{md(mode)} · salaries in {r.market.currency} · "
+        f"_{brief.generated_at:%Y-%m-%d}{md(level)}{md(mode)} · salaries in {r.market.currency}"
+        + (f" (you asked for {md(r.currency)}: not converted)" if r.currency != r.market.currency else "")
+        + " · "
         f"{brief.run_notes.postings_analysed} postings read · words by {md(brief.written_by)}; "
         "every number computed in Python from the postings_",
         "",
