@@ -33,6 +33,7 @@ from scout.models import (
     Question,
     RequestOverrides,
     RunPolicy,
+    SearchAttempt,
     SearchPlan,
 )
 
@@ -57,6 +58,7 @@ class ScoutState(TypedDict, total=False):
     # --- Search (Phases 6-8) ---
     search_plan: SearchPlan  # the validated plan (= the search_jobs call), possibly edited by the user
     messages: Annotated[list[AnyMessage], add_messages]  # ONLY the search tool calls and their results
+    search_attempts: Annotated[list[SearchAttempt], operator.add]  # what each search did, per query
     broaden_count: int  # how many times we broadened the search (at most policy.max_broaden_attempts)
     api_fatal: bool  # quota/auth failure: stop fetching, finish with what we have
     fetch_errors: Annotated[list[str], operator.add]
@@ -80,7 +82,7 @@ class ScoutContext:
 
     settings: Settings
     llms: LLMBundle | None = None  # built lazily by the CLI once a node needs an LLM
-    job_source: Any = None  # a JobSource from Phase 7
+    job_source: Any = None  # a JobSource: live Adzuna or offline recordings (scout.sources)
 
 
 def initial_state(

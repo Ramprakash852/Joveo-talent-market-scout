@@ -19,13 +19,14 @@ from scout.models import STATE_MODELS
 from scout.nodes import analyse, brief, clarify, search
 from scout.routing import route_after_assess, route_after_collect, route_after_plan, route_after_validate
 from scout.state import ScoutContext, ScoutState
+from scout.tools import search_tool_node
 
 NODES = {
     "assess_request": clarify.assess_request,
     "ask_user": clarify.ask_user,
     "plan_search": search.plan_search,
     "review_plan": search.review_plan,
-    "fetch_postings": search.fetch_postings,
+    "fetch_postings": search_tool_node(),  # a ToolNode running the approved search_jobs call
     "collect_postings": search.collect_postings,
     "broaden_search": search.broaden_search,
     "analyse_batch": analyse.analyse_batch,

@@ -15,6 +15,7 @@ import sys
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from functools import wraps
 from typing import Annotated, Any
 
@@ -35,6 +36,8 @@ from scout.graph import build_graph, mermaid, open_checkpointer
 from scout.llm import build_llms, enable_llm_cache, model_name, ping
 from scout.log import configure_logging, scrub
 from scout.models import HiringRequest, RequestOverrides, SearchPlan
+from scout.sources import OfflineSource, make_job_source
+from scout.sources.adzuna import CallCounter
 from scout.state import ScoutContext, initial_state
 
 # The longest legal path is about 22 steps. A low limit turns a routing bug into a fast,
@@ -114,8 +117,7 @@ def _setup(*, use_llm_cache: bool = True) -> Settings:
 
 def _context(settings: Settings) -> ScoutContext:
     # Context is not checkpointed: `run` and `resume` both rebuild it (verified requirement).
-    # The job source is added in Phase 7.
-    return ScoutContext(settings=settings, llms=build_llms(settings))
+    return ScoutContext(settings=settings, llms=build_llms(settings), job_source=make_job_source(settings))
 
 
 def _config(settings: Settings, thread_id: str) -> dict[str, Any]:
@@ -167,6 +169,23 @@ def _describe(update: Any) -> None:
     plan = update.get("search_plan")
     if isinstance(plan, SearchPlan):
         console.print(Text(f"    Plan: {_plan_line(plan)}", style="cyan"))
+    for attempt in update.get("search_attempts") or []:
+        console.print(Text(f"    Searched {attempt.source}:", style="cyan"))
+        for query in attempt.queries:
+            if query.skipped or query.error:
+                detail = query.skipped or f"failed: {query.error}"
+            else:
+                detail = (
+                    f"{query.fetched} of {query.total_matches} matches, {query.new} new (pages {query.pages})"
+                )
+            console.print(Text(f"      {query.title}: {detail}", style="cyan"))
+    funnel = update.get("funnel")
+    if update.get("search_attempts") and funnel is not None:
+        console.print(
+            Text(f"    Postings so far: {funnel.unique} unique ({funnel.fetched} fetched)", style="cyan")
+        )
+    for error in update.get("fetch_errors") or []:
+        console.print(Text(f"    search problem: {error}", style="yellow"))
     for assumption in update.get("assumptions") or []:
         console.print(Text(f"    assumption: {assumption}", style="dim"))
 
@@ -399,6 +418,16 @@ def doctor(
             "set" if settings.has(field) else "missing",
         )
     row("Jobs source", "info", settings.jobs_source)
+    calls = CallCounter(settings.cache_dir / "adzuna_calls.json").read()
+    today = datetime.now(UTC).date().isoformat()
+    row(
+        "Adzuna calls made here",
+        "info",
+        f"{calls.get('total', 0)} in total, {calls.get('by_day', {}).get(today, 0)} today "
+        f"(budget per run: {settings.adzuna_max_calls_per_run}; Adzuna does not report what is left)",
+    )
+    recordings = OfflineSource(settings.offline_dir)
+    row("Offline recordings", "info", recordings.name)
     row("LLM cache", "info", "on" if settings.llm_cache else "off")
     row("LangSmith tracing", "info", "on" if settings.langsmith_tracing else "off")
 

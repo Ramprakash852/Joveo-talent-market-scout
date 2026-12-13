@@ -17,13 +17,18 @@ from langchain_core.messages import AIMessage, BaseMessage
 
 
 class ToolFakeChatModel(GenericFakeChatModel):
-    """Scripted fake that accepts bind_tools and records every prompt it receives."""
+    """Scripted fake that accepts bind_tools and records every prompt it receives, and what
+    it was last bound to (so tests can check the planner really is bound to search_jobs)."""
 
     prompts: list[list[BaseMessage]] = []
+    bound_tools: list[str] = []
+    tool_choice: Any = None
 
     def bind_tools(
         self, tools: Sequence[Any], *, tool_choice: Any = None, **kwargs: Any
     ) -> ToolFakeChatModel:
+        self.bound_tools = [getattr(t, "name", None) or getattr(t, "__name__", str(t)) for t in tools]
+        self.tool_choice = tool_choice
         return self
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> Any:
@@ -115,6 +120,98 @@ def fake_bundle(reason_model: Any, plan_model: Any = None) -> Any:
 def clear_bundle() -> Any:
     """A bundle whose intake LLM says "Data Analyst, Bangalore" is clear (used by skeleton tests)."""
     return fake_bundle(fake_model(assessment()))
+
+
+class FakeSource:
+    """An in-memory JobSource: Adzuna's title rule (all words, any order), 50 per page.
+
+    `fail` maps a page number to an exception to raise, to test error handling.
+    """
+
+    name = "fake job source"
+
+    def __init__(self, postings: Sequence[Any] = (), fail: dict[int, Exception] | None = None) -> None:
+        self.postings = list(postings)
+        self.fail = fail or {}
+        self.calls: list[Any] = []
+
+    def search(self, query: Any) -> Any:
+        from scout.analysis.postings import title_matches
+        from scout.sources.base import PAGE_SIZE, SearchPage
+
+        self.calls.append(query)
+        if query.page in self.fail:
+            raise self.fail[query.page]
+        matches = [p for p in self.postings if title_matches(query.title, p.title)]
+        start = (query.page - 1) * PAGE_SIZE
+        return SearchPage(total_matches=len(matches), postings=matches[start : start + PAGE_SIZE])
+
+
+def adzuna_result(i: int, title: str = "Data Analyst", **extra: Any) -> dict[str, Any]:
+    """A synthetic result shaped like Adzuna's (no real data is committed to the repo)."""
+    result = {
+        "__CLASS__": "Adzuna::API::Response::Job",
+        "id": str(1000 + i),
+        "title": title,
+        "description": f"We are hiring a {title}. SQL and Python required&xa;&xa;Apply now",
+        "created": f"2026-12-{10 - (i % 9):02d}T09:00:00Z",
+        "redirect_url": f"https://www.adzuna.in/details/{1000 + i}?utm_medium=api&utm_source=APPID123",
+        "adref": "eyJhbGciOi.tracking.token",
+        "company": {"display_name": f"Company {i % 5}", "__CLASS__": "Adzuna::API::Response::Company"},
+        "location": {"display_name": "Bangalore, Karnataka", "area": ["India", "Karnataka", "Bangalore"]},
+        "category": {"label": "IT Jobs", "tag": "it-jobs"},
+        "salary_is_predicted": "0",
+    }
+    return {**result, **extra}
+
+
+class FakeResponse:
+    """A requests.Response stand-in: a status, a JSON body (or an exception to raise) and text."""
+
+    def __init__(self, status: int, body: Any = None, text: str = "") -> None:
+        self.status_code, self._body, self.text = status, body, text
+
+    def json(self) -> Any:
+        if isinstance(self._body, Exception):
+            raise self._body
+        return self._body
+
+
+class FakeSession:
+    """A requests.Session stand-in replaying responses in order (the last one repeats)."""
+
+    def __init__(self, *responses: Any) -> None:
+        self.responses, self.calls = list(responses), []
+
+    def get(self, url: str, params: dict, timeout: Any, allow_redirects: bool = True) -> Any:
+        self.calls.append({"url": url, "params": params, "timeout": timeout, "redirects": allow_redirects})
+        response = self.responses.pop(0) if len(self.responses) > 1 else self.responses[0]
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+class PagedSession(FakeSession):
+    """Serves `results` 50 per page, like Adzuna. `crash_on` makes that call (1-based) raise."""
+
+    def __init__(self, results: list[dict[str, Any]], crash_on: int | None = None) -> None:
+        super().__init__()
+        self.results, self.crash_on = results, crash_on
+
+    def get(self, url: str, params: dict, timeout: Any, allow_redirects: bool = True) -> Any:
+        self.calls.append({"url": url, "params": params, "timeout": timeout, "redirects": allow_redirects})
+        if len(self.calls) == self.crash_on:
+            raise RuntimeError("simulated crash in the middle of a search")
+        page = int(url.rsplit("/", 1)[1])
+        chunk = self.results[(page - 1) * 50 : page * 50]
+        return FakeResponse(200, {"count": len(self.results), "results": chunk})
+
+
+def postings(n: int, title: str = "Data Analyst", prefix: str = "p") -> list[Any]:
+    """n distinct postings with the given title."""
+    from scout.models import Posting
+
+    return [Posting(id=f"{prefix}{i:04d}", title=title, company=f"Company {i % 7}") for i in range(n)]
 
 
 def tool_reply(name: str, args: dict[str, Any], call_id: str = "call_1") -> AIMessage:

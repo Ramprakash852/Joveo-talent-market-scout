@@ -12,7 +12,7 @@ from scout import graph as graph_module
 from scout.graph import NODES, build_graph, mermaid, open_checkpointer
 from scout.models import STATE_MODELS, Funnel, JobQuery, Posting, RunPolicy
 from scout.state import ScoutContext, ScoutState, initial_state
-from tests.fakes import clear_bundle
+from tests.fakes import FakeSource, clear_bundle
 
 
 def _start(settings):
@@ -25,7 +25,7 @@ def _run(settings, thread_id: str = "t1") -> list[str]:
     for part in graph.stream(
         _start(settings),
         {"configurable": {"thread_id": thread_id}},
-        context=ScoutContext(settings=settings, llms=clear_bundle()),
+        context=ScoutContext(settings=settings, llms=clear_bundle(), job_source=FakeSource()),
         stream_mode="updates",
         version="v2",
         durability="sync",
@@ -118,7 +118,7 @@ def test_send_fan_out_survives_a_crash_and_only_reruns_the_failed_batch(settings
     monkeypatch.setitem(graph_module.NODES, "analyse_batch", flaky_batch)
     monkeypatch.setitem(graph_module.NODES, "aggregate_market", aggregate)
     config = {"configurable": {"thread_id": "fan-out"}}
-    context = ScoutContext(settings=settings, llms=clear_bundle())
+    context = ScoutContext(settings=settings, llms=clear_bundle(), job_source=FakeSource())
 
     with pytest.raises(RuntimeError, match="batch 1 crashed"):
         build_graph(open_checkpointer(settings.checkpoint_db)).invoke(

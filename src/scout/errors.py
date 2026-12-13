@@ -30,31 +30,39 @@ class ThreadNotFoundError(ScoutError):
 class JobSourceError(ScoutError):
     """Base class for jobs-API failures.
 
-    `fatal` means "stop fetching for the rest of this run": retrying or
-    broadening the search cannot help (bad credentials, quota used up).
+    `fatal` means "stop fetching for the rest of this run": more calls would only
+    spend quota (bad credentials, quota used up, an outage that survived a retry,
+    an unknown market or an answer we do not understand). It is the default: only a
+    problem with one query (Adzuna rejects its parameters, HTTP 400) is not fatal.
     """
 
-    fatal: bool = False
+    fatal: bool = True
 
 
 class JobSourceAuthError(JobSourceError):
     """Credentials rejected (Adzuna answers 401, 403 or 410)."""
 
-    fatal = True
-
 
 class JobSourceQuotaError(JobSourceError):
     """Rate limit or call budget exhausted (HTTP 429, or our own per-run budget)."""
 
-    fatal = True
-
 
 class JobSourceBadRequest(JobSourceError):
-    """The API rejected our parameters (400) or the market does not exist (404)."""
+    """The API rejected this query's parameters (HTTP 400). Not fatal: the next query may work."""
+
+    fatal = False
 
 
 class JobSourceUnavailable(JobSourceError):
-    """Timeouts, connection errors or 5xx responses that persisted after retries."""
+    """Timeouts, connection errors or 5xx responses that persisted after a retry.
+
+    Fatal: the API has just failed twice, so trying the next titles would spend
+    two more calls each on an API that is down.
+    """
+
+
+class JobSourceMoved(JobSourceError):
+    """The API answered with a redirect. It is not followed: the request carries the key."""
 
 
 class LLMUnavailableError(ScoutError):

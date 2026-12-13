@@ -238,3 +238,10 @@ def test_doctor_reports_missing_keys_without_crashing(use_settings):
     assert result.exit_code == 0, result.output
     assert "GEMINI_API_KEY" in result.output
     assert "problem" in result.output
+
+
+def test_doctor_shows_the_job_source_calls_and_recordings(use_settings):
+    result = runner.invoke(cli.app, ["doctor"])
+    assert "Jobs source" in result.output and "offline" in result.output
+    assert "0 in total, 0 today" in result.output
+    assert "offline recordings (none found)" in result.output

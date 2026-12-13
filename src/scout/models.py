@@ -267,7 +267,9 @@ class Posting(_Model):
     url: str | None = None
     salary_min: float | None = None
     salary_max: float | None = None
-    salary_is_predicted: bool = False  # True = Adzuna's own estimate, NOT disclosed by the employer
+    # True = an estimate (Adzuna's own), NOT disclosed by the employer. Unknown counts as an
+    # estimate, so only salaries a source positively marks as disclosed reach the band (D12).
+    salary_is_predicted: bool = True
     contract_time: str | None = None
     contract_type: str | None = None
     category: str | None = None
@@ -285,6 +287,31 @@ class Funnel(_Model):
     with_disclosed_salary: int | None = None
 
 
+class QueryResult(_Model):
+    """What one title query returned. Kept for the run notes: where every posting came from."""
+
+    title: str
+    match: Literal["title", "keywords"] = "title"
+    total_matches: int | None = None  # what the job source reports for the whole window
+    fetched: int = 0  # postings received for this query
+    new: int = 0  # of those, not already found by an earlier query
+    pages: list[int] = Field(default_factory=list)
+    error: str | None = None
+    skipped: str | None = None  # e.g. "target already reached"
+
+
+class SearchAttempt(_Model):
+    """One executed search (the first, or a broadened one)."""
+
+    attempt: int
+    source: str  # "adzuna (live)" or "offline recordings (...)"
+    where: str
+    scope: LocationScope
+    max_days_old: int
+    queries: list[QueryResult]
+    new_postings: int
+
+
 # Every model that can appear inside graph state (checkpoint serializer allow-list).
 STATE_MODELS: tuple[type[BaseModel], ...] = (
     RequestOverrides,
@@ -296,4 +323,6 @@ STATE_MODELS: tuple[type[BaseModel], ...] = (
     JobQuery,  # nested inside SearchPlan; listed too, so no type is ever blocked on reload
     Posting,
     Funnel,
+    SearchAttempt,
+    QueryResult,
 )

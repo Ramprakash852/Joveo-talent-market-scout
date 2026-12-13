@@ -7,23 +7,36 @@ plan_search  The planner LLM is bound to the search_jobs tool; its tool call IS 
 review_plan  Optional pause (skipped with --yes): the user approves or edits the plan.
              interrupt() plus a pure merge of the edits, so re-running it on resume is safe.
 
-fetch_postings, collect_postings and broaden_search are still stubs (Phases 7-8): collect
-finds nothing, so the real routing exercises the bounded broaden loop.
+fetch_postings  Not a function here: a ToolNode that runs the approved search_jobs call (tools.py).
+collect_postings  Reads that call's result, merges postings and records the attempt.
+broaden_search  Still a stub (Phase 8): it counts the attempt without a new search.
 """
 
 from __future__ import annotations
 
 import logging
 import re
-import unicodedata
 
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 from pydantic import ValidationError
 
+from scout.analysis.postings import fold as _fold
+from scout.analysis.postings import words as _words
 from scout.errors import ConfigError, LLMOutputError
-from scout.models import Funnel, HiringRequest, JobQuery, PlanReview, RunPolicy, SearchCall, SearchPlan
+from scout.models import (
+    Funnel,
+    HiringRequest,
+    JobQuery,
+    PlanReview,
+    Posting,
+    QueryResult,
+    RunPolicy,
+    SearchAttempt,
+    SearchCall,
+    SearchPlan,
+)
 from scout.prompts import plan_messages
 from scout.state import ScoutContext, ScoutState
 from scout.tools import SEARCH_TOOL, search_jobs
@@ -31,7 +44,6 @@ from scout.tools import SEARCH_TOOL, search_jobs
 log = logging.getLogger(__name__)
 
 MAX_TITLE_CHARS = 80
-_WORD = re.compile(r"[^\W_]+[+#]*")  # letters/digits, keeping "C++" and "C#" distinct from "C"
 # Seniority words, folded (no accents), mapped to a level family. Only clear markers:
 # "Staff Nurse", "Head Chef" or "Lead Generation Specialist" are job titles, not seniority.
 # Variants with a seniority prefix like "Lead Data Analyst" are dropped anyway: they are
@@ -51,17 +63,6 @@ class PlanError(ValueError):
 
 
 # --- Pure helpers (unit-tested without a graph) -----------------------------------------
-def _fold(text: str) -> str:
-    """Lower case without accents: 'Sênior' -> 'senior'."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
-
-
-def _words(title: str) -> frozenset[str]:
-    folded = re.sub(r"\b(entry|mid)[\s-]+level\b", r"\1level", _fold(title))
-    return frozenset(_WORD.findall(folded))
-
-
 def _levels(title: str) -> frozenset[str]:
     return frozenset(_LEVELS[w] for w in _words(title) if w in _LEVELS)
 
@@ -266,14 +267,61 @@ def review_plan(state: ScoutState) -> dict:
     return {"search_plan": edited, "messages": [message], "assumptions": notes}
 
 
-def fetch_postings(state: ScoutState) -> dict:
-    """STUB: Phase 7 replaces this with a ToolNode running the search_jobs tool."""
-    return {}
+def search_result(state: ScoutState, attempt: int) -> ToolMessage | None:
+    """The result of this attempt's planned call (ids follow plan_message: search-plan-<n>-call)."""
+    call_id = f"search-plan-{attempt}-call"
+    return next(
+        (
+            m
+            for m in reversed(state.get("messages", []))
+            if isinstance(m, ToolMessage) and m.tool_call_id == call_id
+        ),
+        None,
+    )
 
 
 def collect_postings(state: ScoutState) -> dict:
-    """STUB: finds no postings, which drives the broaden loop in the skeleton."""
-    return {"postings": [], "funnel": Funnel()}
+    """Merge this attempt's postings into the run's (by id) and record what the search did.
+
+    Phase 8 adds near-duplicate removal and the relevance pre-screen; until then every
+    unique posting counts as relevant for the "enough postings?" decision.
+    """
+    attempt = state.get("broaden_count", 0)
+    funnel = state.get("funnel") or Funnel()
+    result = search_result(state, attempt)
+    if result is None:  # nothing was searched in this attempt
+        return {"funnel": funnel}
+    artifact = result.artifact or {}
+    new = [Posting.model_validate(p) for p in artifact.get("postings", [])]  # dicts after a reload
+    known = {p.id: p for p in (Posting.model_validate(p) for p in state.get("postings", []))}
+    added = [p for p in new if p.id not in known]
+    known.update({p.id: p for p in added})
+    plan = SearchPlan.model_validate(state["search_plan"])
+    queries = [QueryResult.model_validate(q) for q in artifact.get("queries", [])]
+    record = SearchAttempt(
+        attempt=attempt,
+        source=artifact.get("source", "unknown"),
+        where=plan.where,
+        scope=plan.scope,
+        max_days_old=plan.max_days_old,
+        queries=queries,
+        new_postings=len(added),
+    )
+    update: dict = {
+        "postings": list(known.values()),
+        "funnel": funnel.model_copy(
+            update={
+                "fetched": funnel.fetched + sum(q.fetched for q in queries),  # before any de-duplication
+                "unique": len(known),
+                "relevant_prescreen": len(known),
+            }
+        ),
+        "search_attempts": [record],
+        "fetch_errors": artifact.get("errors", []),
+    }
+    if artifact.get("fatal"):
+        update["api_fatal"] = True  # bad key or quota: the router stops broadening
+    return update
 
 
 def broaden_search(state: ScoutState) -> dict:

@@ -11,13 +11,14 @@ from scout.errors import LLMUnavailableError
 from scout.graph import build_graph, open_checkpointer
 from scout.models import SearchPlan
 from scout.state import ScoutContext, initial_state
-from tests.fakes import assessment, failing_model, fake_bundle, fake_model, plan_reply
+from tests.fakes import FakeSource, assessment, failing_model, fake_bundle, fake_model, plan_reply
 
 
 class Run:
     def __init__(self, settings):
         self.settings = settings
         self.graph = build_graph(open_checkpointer(settings.checkpoint_db))
+        self.source = FakeSource()  # shared across invokes, so tests can see what was searched
 
     def start(self, thread, planner, *, review=True, request="Data Analyst, Bangalore"):
         state = initial_state(request, self.settings.run_policy(), auto_approve_plan=not review)
@@ -28,7 +29,7 @@ class Run:
         return self.graph.invoke(
             payload,
             {"configurable": {"thread_id": thread}},
-            context=ScoutContext(settings=self.settings, llms=bundle),
+            context=ScoutContext(settings=self.settings, llms=bundle, job_source=self.source),
             version="v2",
             durability="sync",
         )
@@ -62,6 +63,12 @@ def test_the_planners_tool_call_becomes_the_validated_plan(run):
         == plan.call()
         == {"queries": plan.model_dump()["queries"], "where": "Bangalore"}
     )
+
+
+def test_the_planner_model_is_bound_to_the_search_tool(run):
+    planner = fake_model(plan_reply())
+    run.start("bound", planner, review=False)
+    assert planner.bound_tools == ["search_jobs"] and planner.tool_choice == "any"
 
 
 def test_a_malformed_tool_call_gets_one_repair_round(run):
@@ -120,6 +127,22 @@ def test_review_edits_replace_the_tool_call_instead_of_adding_one(run):
     tool_calls = [m for m in out.value["messages"] if isinstance(m, AIMessage)]
     assert len(tool_calls) == 1  # replaced by id, so the ToolNode runs only the edited plan
     assert tool_calls[0].tool_calls[0]["args"] == plan.call()  # the window is read from search_plan
+
+
+def test_reviewed_edits_are_what_the_job_source_is_asked(run):
+    run.start("edited-search", fake_model(plan_reply(("Data Analyst", "BI Analyst"))))
+    assert run.source.calls == []  # nothing is searched before the review
+    edits = {"titles": ["Data Analyst"], "where": "Karnataka", "scope": "region", "max_days_old": 60}
+    run.review("edited-search", edits)
+    [query] = run.source.calls  # no postings: one page of the one title
+    assert (query.title, query.where, query.scope, query.max_days_old, query.country) == (
+        "Data Analyst",
+        "Karnataka",
+        "region",
+        60,
+        "in",
+    )
+    assert query.run_id == "edited-search"  # the run's own budget and replay
 
 
 def test_an_invalid_edit_is_rejected_and_the_review_stays_pending(run):

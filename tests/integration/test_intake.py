@@ -18,7 +18,7 @@ from scout.errors import LLMUnavailableError
 from scout.graph import build_graph, open_checkpointer
 from scout.models import HiringRequest, RequestOverrides
 from scout.state import ScoutContext, initial_state
-from tests.fakes import assessment, failing_model, fake_bundle, fake_model, question, tool_reply
+from tests.fakes import FakeSource, assessment, failing_model, fake_bundle, fake_model, question, tool_reply
 
 ENGINEER_QUESTIONS = [
     question("role", "Which kind of engineer?", ["Software", "Civil", "Mechanical"], "Software"),
@@ -53,7 +53,7 @@ class Run:
         return self.graph.invoke(
             payload,
             {"configurable": {"thread_id": thread}},
-            context=ScoutContext(settings=self.settings, llms=fake_bundle(llm)),
+            context=ScoutContext(settings=self.settings, llms=fake_bundle(llm), job_source=FakeSource()),
             version="v2",
             durability="sync",
         )

@@ -47,4 +47,6 @@ def settings(tmp_path) -> Settings:
         groq_api_key=None,
         cache_dir=tmp_path / "cache",
         runs_dir=tmp_path / "runs",
+        jobs_source="offline",  # never the live API in tests
+        offline_dir=tmp_path / "recordings",  # empty unless a test writes recordings
     )

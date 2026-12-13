@@ -4,8 +4,8 @@ A human-in-the-loop AI agent, built with **LangGraph** and **LangChain**, that t
 ("Data Analyst, Bangalore") into a short, evidence-backed talent market brief: how many jobs are open,
 what they pay, which skills employers ask for, and how hard the role will be to hire.
 
-> **Status: Phase 6 of 15.** Intake, the clarification pause, search planning and the plan-review pause
-> are real; fetching, analysis and the brief are still stubs (a *walking skeleton*: every node and routing
+> **Status: Phase 7 of 15.** Intake, the clarification pause, search planning, the plan-review pause and
+> the job search (live Adzuna API or offline recordings) are real; analysis and the brief are still stubs (a *walking skeleton*: every node and routing
 > decision exists and is filled in phase by phase). See [docs/DECISIONS.md](docs/DECISIONS.md) for the
 > design decisions and trade-offs.
 
@@ -69,8 +69,15 @@ and the place you asked for.
 Exit codes: `0` brief produced, `1` error, `2` usage or configuration, `3` stopped without a brief
 (e.g. a country the job data does not cover), `130` interrupted. After any stop, the run can be resumed.
 
-Planned (arrives in Phase 7): `JOBS_SOURCE=offline` replays job-API responses recorded earlier, so
-development and tests use no API quota.
+**Job data.** `JOBS_SOURCE=adzuna` searches the live Adzuna API: up to 50 postings per page, newest
+first, until the plan's target is reached, with at most 8 calls per run (`ADZUNA_MAX_CALLS_PER_RUN`) and
+2.5 seconds between calls. Every live response is saved, with tracking tokens removed, to the git-ignored
+`.cache/recordings/`. `JOBS_SOURCE=offline` searches those recordings instead, with the same title and
+place rules, so development uses no API quota. `scout doctor` shows how many Adzuna calls this machine
+has made (Adzuna does not report what is left) and how recent the recordings are. If the API fails, the
+run keeps what it already fetched; a rejected key, a used-up quota or an outage stops further searching.
+A resumed run reuses the pages it already fetched instead of paying for them again, and its call budget
+carries over.
 
 Optional tracing: set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` in `.env` to send traces to
 [LangSmith](https://smith.langchain.com) (free Developer plan). Traces include prompts and postings.
