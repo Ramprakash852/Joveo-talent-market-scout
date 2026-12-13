@@ -71,6 +71,7 @@ class ScoutState(TypedDict, total=False):
     analysed_batches: Annotated[list[int], operator.add]  # batch ids finished by the Send fan-out
     readings: Annotated[list[PostingReading], operator.add]  # what the LLM read, one per posting
     unread_ids: Annotated[list[str], operator.add]  # postings whose batch never got a valid answer
+    batch_models: Annotated[list[str], operator.add]  # which model read each batch (D68)
     market: MarketStats  # every number the brief may use (aggregate_market, Python)
 
     # --- Brief (Phases 11-12) ---

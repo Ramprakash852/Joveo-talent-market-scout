@@ -137,3 +137,9 @@ def test_a_new_place_starts_at_page_one():
     history = attempt(QueryResult(title="Data Analyst", match="title", total_matches=63))
     wider, _ = step(plan(days=60), IN_TEXAS, [history])
     assert wider.scope == "region" and wider.first_pages == {}
+
+
+def test_a_run_collects_at_most_350_postings_with_the_defaults():
+    from scout.tools import max_postings_per_run
+
+    assert max_postings_per_run(RunPolicy()) == 350  # (3 + 2 x 2 calls) x 50: at most 18 batches of 20

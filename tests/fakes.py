@@ -145,7 +145,9 @@ def fake_bundle(reason_model: Any, plan_model: Any = None, extract_model: Any = 
     return LLMBundle(
         reason=ModelChain("reason", (reason_model,)),
         plan=ModelChain("plan", (plan_model or default_planner(),)),
-        extract=ModelChain("extract", (extract_model or reading_model(),)),
+        extract=ModelChain(
+            "extract", (extract_model or reading_model(),), stop_on_rate_limit=True
+        ),  # as built
         brief=ModelChain("brief", (failing_model(),)),
     )
 

@@ -55,14 +55,15 @@ def analyse_batch(payload: dict[str, Any], runtime: Runtime[ScoutContext]) -> di
     ids = [p.id for p in postings]
     done = {"analysed_batches": [payload["batch_id"]]}
     try:
-        answer = llms.extract.invoke_structured(
+        answer, model = llms.extract.invoke_structured_with_model(
             read_messages(request, postings), BatchReading, check=same_ids(ids)
         )
     except LLMOutputError as exc:  # answered, but never validly: these postings stay unread
         log.warning("batch %s could not be read: %s", payload["batch_id"], exc)
         return {**done, "unread_ids": ids}
-    # LLMUnavailableError is not caught: the run stops and `scout resume` re-runs this batch.
-    return {**done, "readings": answer.readings}
+    # LLMUnavailableError (an outage) and LLMQuotaError (a rate limit or quota, D69) are not
+    # caught: the run stops and `scout resume` re-reads only the batches not yet read.
+    return {**done, "readings": answer.readings, "batch_models": [model]}
 
 
 def aggregate_market(state: ScoutState) -> dict:
@@ -75,6 +76,7 @@ def aggregate_market(state: ScoutState) -> dict:
         readings,
         state.get("unread_ids", []),
         approved_titles(state) if state.get("search_plan") else [],
+        read_by=Counter(state.get("batch_models", [])),
     )
     funnel = (state.get("funnel") or Funnel()).model_copy(
         update={"relevant_llm": stats.same_job, "with_disclosed_salary": stats.salary_disclosed}

@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-import pytest
+import threading
+import time
 
-from scout.errors import LLMUnavailableError
+import pytest
+from langchain_core.exceptions import ModelRateLimitError
+
+from scout.errors import LLMQuotaError, LLMUnavailableError
 from scout.graph import build_graph, open_checkpointer
 from scout.models import HiringRequest, MarketStats, Posting
 from scout.prompts import read_messages
@@ -16,13 +20,13 @@ def postings(n, title="Data Analyst"):
     return [Posting(id=f"p{i:03d}", title=title, company=f"Co {i}", description=f"Ad {i}") for i in range(n)]
 
 
-def invoke(settings, source, reader, thread="t", *, resume=False, seniority=None):
+def invoke(settings, source, reader, thread="t", *, resume=False, seniority=None, parallel=None):
     graph = build_graph(open_checkpointer(settings.checkpoint_db))
     bundle = fake_bundle(fake_model(assessment(seniority=seniority)), fake_model(plan_reply()), reader)
     start = initial_state("Data Analyst, Bangalore", settings.run_policy(), auto_approve_plan=True)
     return graph, graph.invoke(
         None if resume else start,
-        {"configurable": {"thread_id": thread}},
+        {"configurable": {"thread_id": thread}, **({"max_concurrency": parallel} if parallel else {})},
         context=ScoutContext(settings=settings, llms=bundle, job_source=source),
         version="v2",
         durability="sync",
@@ -100,3 +104,52 @@ def test_a_posting_cannot_close_its_own_tag():
     )
     [_, human] = read_messages(request, [attack])
     assert human.content.count("</posting>") == 1 and "&lt;/posting&gt;" in human.content
+
+
+def test_more_than_200_postings_are_read_in_parallel_batches_each_once(settings):
+    """The assessment's 'more than 200 postings': 260 postings, 13 batches of 20, at most 2 at once."""
+    busy, most = 0, 0
+    lock = threading.Lock()
+
+    def slow(posting_id, text):
+        nonlocal busy, most
+        if posting_id.endswith(
+            ("000", "020", "040", "060", "080", "100", "120", "140", "160", "180", "200", "220", "240")
+        ):
+            with lock:
+                busy += 1
+                most = max(most, busy)
+            time.sleep(0.05)
+            with lock:
+                busy -= 1
+        return None
+
+    reader = reading_model(slow)
+    many = postings(260)
+    # All 260 in the first search: a higher target and call cap than the defaults.
+    broaden_free = settings.model_copy(update={"first_search_max_calls": 6, "target_postings": 300})
+    _, out = invoke(broaden_free, FakeSource(many), reader, "scale", parallel=2)
+    assert reader.calls == 13 and sorted(out.value["analysed_batches"]) == list(range(13))
+    ids = [r.id for r in out.value["readings"]]
+    assert len(ids) == len(set(ids)) == 260  # every posting read exactly once
+    assert 1 <= most <= 2  # max_concurrency is respected
+    assert out.value["market"].read_by == {"ReadingFakeChatModel": 13}
+
+
+def test_a_quota_stop_midway_resumes_with_only_the_batches_left(settings):
+    many = postings(120)  # 6 batches
+    broaden_free = settings.model_copy(update={"first_search_max_calls": 3})
+
+    def quota_at_batch_four(posting_id, text):
+        if posting_id == "p060":
+            raise ModelRateLimitError("429 RESOURCE_EXHAUSTED")
+
+    first = reading_model(quota_at_batch_four)
+    with pytest.raises(LLMQuotaError):
+        invoke(broaden_free, FakeSource(many), first, "quota", parallel=1)
+    done_before = first.calls - 1  # the failing call read nothing
+    second = reading_model()
+    _, out = invoke(broaden_free, FakeSource(many), second, "quota", resume=True, parallel=1)
+    assert done_before + second.calls == 6  # nothing read twice, nothing skipped
+    ids = [r.id for r in out.value["readings"]]
+    assert len(ids) == len(set(ids)) == 120

@@ -27,7 +27,7 @@ from langgraph.prebuilt import ToolNode, ToolRuntime
 from langgraph.types import Command
 
 from scout.errors import ConfigError, JobSourceError
-from scout.models import HiringRequest, JobQuery, Posting, QueryResult, SearchPlan
+from scout.models import HiringRequest, JobQuery, Posting, QueryResult, RunPolicy, SearchPlan
 from scout.sources.base import PAGE_SIZE, JobSource, SourceQuery
 from scout.state import ScoutContext  # typed runtime: no pydantic warning, same context object (verified)
 
@@ -57,6 +57,14 @@ def pages_to_fetch(total_matches: int, wanted: int) -> list[int]:
     full_pages = min(total_matches // PAGE_SIZE, MAX_PAGE)
     step = (full_pages - 1) / (needed - 1)
     return [1 + math.floor(i * step + 0.5) for i in range(1, needed)]  # round half up, ascending
+
+
+def max_postings_per_run(policy: RunPolicy) -> int:
+    """The most postings one run can collect: every search is capped in calls (D60), and each
+    call returns at most one page. With the defaults (3 + 2 + 2 calls) that is 350 postings,
+    i.e. at most 18 LLM batches of 20 (D68)."""
+    calls = policy.first_search_max_calls + policy.max_broaden_attempts * policy.broaden_max_calls
+    return calls * PAGE_SIZE
 
 
 def pages_after(start: int, total_matches: int, wanted: int) -> list[int]:

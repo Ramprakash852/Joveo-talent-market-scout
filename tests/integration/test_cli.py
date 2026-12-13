@@ -245,6 +245,7 @@ def test_doctor_shows_the_job_source_calls_and_recordings(use_settings):
     assert "Jobs source" in result.output and "offline" in result.output
     assert "0 in total, 0 today" in result.output
     assert "offline recordings (none found)" in result.output
+    assert "350 (18 LLM batches)" in result.output
 
 
 def test_each_search_and_each_broadening_step_is_shown(use_settings):
@@ -269,4 +270,6 @@ def test_the_analysis_is_summarised(use_settings, monkeypatch):
     assert result.exit_code == 0, result.output
     text = " ".join(result.output.split())
     assert "Read 35 of 35 postings: 35 the same job, 35 at the requested level" in text
+    assert "Read batch 1 of 2: 20 postings, 20 the same job (ReadingFakeChatModel)" in text
+    assert "Read batch 2 of 2: 15 postings" in text
     assert "Salary: 0 employer-disclosed figures, too few for a band" in text

@@ -4,9 +4,9 @@ A human-in-the-loop AI agent, built with **LangGraph** and **LangChain**, that t
 ("Data Analyst, Bangalore") into a short, evidence-backed talent market brief: how many jobs are open,
 what they pay, which skills employers ask for, and how hard the role will be to hire.
 
-> **Status: Phase 9 of 15.** Intake, the clarification pause, search planning, the plan-review pause, the
-> job search (live Adzuna API or offline recordings), repost removal, search broadening and the
-> analysis of each posting are real; the brief is still a stub (a *walking skeleton*: every node and routing
+> **Status: Phase 10 of 15.** Intake, the clarification pause, search planning, the plan-review pause,
+> the job search (live Adzuna API or offline recordings), repost removal, search broadening and the
+> analysis of each posting (batched, at any scale) are real; the brief is still a stub (a *walking skeleton*: every node and routing
 > decision exists and is filled in phase by phase). See [docs/DECISIONS.md](docs/DECISIONS.md) for the
 > design decisions and trade-offs.
 
@@ -81,6 +81,11 @@ questions about its text: is it the requested job (at any level)? which level? w
 it name? Python then computes every number from those answers: how many postings are the same job,
 the most common titles, the skills (only those actually written in the ads, with how many ads name
 any), a salary band from employer-disclosed salaries only, and demand signals for the outlook.
+
+**Large runs.** A run collects at most 350 postings (`scout doctor` shows the limit), read in batches
+of 20, two at a time, with one progress line per batch. If the LLM provider reports a rate limit or
+its free daily quota, the run stops and says so; `scout resume <id>` later reads only the batches not
+yet read (the free Gemini quota resets at midnight Pacific).
 
 **Job data.** `JOBS_SOURCE=adzuna` searches the live Adzuna API: up to 50 postings per page, newest
 first, until the plan's target is reached, with at most 8 calls per run (`ADZUNA_MAX_CALLS_PER_RUN`) and

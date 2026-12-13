@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 import groq
-from langchain_core.exceptions import OutputParserException
+from langchain_core.exceptions import ModelRateLimitError, OutputParserException
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.rate_limiters import InMemoryRateLimiter
@@ -34,7 +34,7 @@ from langchain_groq import ChatGroq
 from pydantic import BaseModel
 
 from scout.config import Settings
-from scout.errors import ConfigError, LLMOutputError, LLMUnavailableError
+from scout.errors import ConfigError, LLMOutputError, LLMQuotaError, LLMUnavailableError
 from scout.log import scrub
 
 log = logging.getLogger(__name__)
@@ -170,22 +170,38 @@ class ModelChain:
 
     role: str
     models: tuple[BaseChatModel, ...]
-    # Which model actually answered each call, for run notes and evaluations (fallbacks are silent).
+    # Reading postings: a rate limit or quota stops the run (resume later) instead of moving
+    # on to a much slower fallback (user decision, D69).
+    stop_on_rate_limit: bool = False
+    # Which model answered each call, for evaluations. Parallel calls append in any order:
+    # use invoke_structured_with_model to know which model answered ONE call.
     answered_by: list[str] = field(default_factory=list, compare=False)
 
-    def _answered(self, model: BaseChatModel, result: Any) -> Any:
-        self.answered_by.append(model_name(model))
-        return result
+    def _answered(self, model: BaseChatModel) -> str:
+        name = model_name(model)
+        self.answered_by.append(name)
+        return name
 
-    def _call(self, make: Callable[[BaseChatModel], Runnable], messages: Sequence[BaseMessage]) -> Any:
+    def _call(
+        self, make: Callable[[BaseChatModel], Runnable], messages: Sequence[BaseMessage]
+    ) -> tuple[Any, str]:
+        """(the answer, the name of the model that gave it)."""
         attempts: list[_Attempt] = []
         for model in self.models:
             runnable = make(model)  # outside try: a bug in our own binding code must surface
             try:
-                return self._answered(model, runnable.invoke(list(messages)))
+                answer = runnable.invoke(list(messages))
             except Exception as exc:  # outage, quota, network or bad output: try the next model
                 log.warning("%s: %s failed (%s)", self.role, model_name(model), type(exc).__name__)
+                if self.stop_on_rate_limit and isinstance(exc, (ModelRateLimitError, groq.RateLimitError)):
+                    raise LLMQuotaError(
+                        f"{self.role}: {model_name(model)} reported its rate limit or free quota. If it was "
+                        "the per-minute limit, resume in a minute; the free daily quota resets at "
+                        "midnight Pacific time."
+                    ) from None
                 attempts.append(_Attempt(model, exc))
+                continue
+            return answer, self._answered(model)
         first = _ChainFailed(attempts)
 
         bad = first.bad_output
@@ -198,9 +214,8 @@ class ModelChain:
         for attempt in bad:
             runnable = make(attempt.model)
             try:
-                return self._answered(
-                    attempt.model, runnable.invoke([*messages, _repair_prompt(attempt.error)])
-                )
+                answer = runnable.invoke([*messages, _repair_prompt(attempt.error)])
+                return answer, self._answered(attempt.model)
             except Exception as exc:
                 log.warning(
                     "%s: repair by %s failed (%s)", self.role, model_name(attempt.model), type(exc).__name__
@@ -218,6 +233,16 @@ class ModelChain:
         check: Callable[[SchemaT], None] | None = None,
     ) -> SchemaT:
         """Return a validated `schema` instance that passes `check` (fallbacks + one repair round)."""
+        return self.invoke_structured_with_model(messages, schema, check=check)[0]
+
+    def invoke_structured_with_model(
+        self,
+        messages: Sequence[BaseMessage],
+        schema: type[SchemaT],
+        *,
+        check: Callable[[SchemaT], None] | None = None,
+    ) -> tuple[SchemaT, str]:
+        """Like invoke_structured, plus the name of the model that answered this call."""
         checked = RunnableLambda(_structured_checked(check))
         return self._call(lambda m: structured_runnable(m, schema) | checked, messages)
 
@@ -231,7 +256,9 @@ class ModelChain:
     ) -> AIMessage:
         """Call with tools bound; the answer must contain a tool call that passes `check`."""
         validated = RunnableLambda(_tool_calls_checked(check))
-        return self._call(lambda m: m.bind_tools(list(tools), tool_choice=tool_choice) | validated, messages)
+        return self._call(lambda m: m.bind_tools(list(tools), tool_choice=tool_choice) | validated, messages)[
+            0
+        ]
 
 
 @dataclass(frozen=True)
@@ -252,6 +279,21 @@ class LLMBundle:
 def _limiter(requests_per_minute: float) -> InMemoryRateLimiter:
     # Starts with an empty bucket: the first call per provider waits 60/rpm seconds (~6 s).
     return InMemoryRateLimiter(requests_per_second=requests_per_minute / 60, check_every_n_seconds=0.2)
+
+
+# Reading postings, measured on real batches (Gemini usage metadata): about 500 tokens of
+# instructions plus about 140 per posting (150 used here), and about 1,400 tokens of answer for 20.
+READ_PROMPT_TOKENS = 500
+READ_TOKENS_PER_POSTING = 150
+READ_MAX_TOKENS = 4096  # room for a 20-posting answer plus the model's reasoning
+
+
+def read_calls_per_minute(settings: Settings) -> float:
+    """How often Groq may read a batch. Its free tier allows groq_tpm tokens a minute PER MODEL;
+    assuming it counts the reserved answer tokens too, one 20-posting batch is about 7.6K tokens,
+    so about one batch a minute (D68). A request-count limit alone would let 8 through and fail."""
+    tokens = READ_PROMPT_TOKENS + settings.batch_size * READ_TOKENS_PER_POSTING + READ_MAX_TOKENS
+    return min(settings.groq_rpm, settings.groq_tpm / tokens)
 
 
 def build_llms(settings: Settings) -> LLMBundle:
@@ -278,7 +320,9 @@ def build_llms(settings: Settings) -> LLMBundle:
             rate_limiter=gemini_limit,
         )
 
-    def groq_model(model: str, max_tokens: int) -> BaseChatModel | None:
+    def groq_model(
+        model: str, max_tokens: int, limiter: InMemoryRateLimiter | None = None
+    ) -> BaseChatModel | None:
         if not settings.has("groq_api_key"):
             return None
         return ChatGroq(
@@ -288,11 +332,13 @@ def build_llms(settings: Settings) -> LLMBundle:
             max_tokens=max_tokens,  # keeps one call from using the whole free per-minute budget
             max_retries=1,  # Groq counts RETRIES: 1 = two attempts
             timeout=settings.llm_timeout_s,
-            rate_limiter=groq_limit,
+            rate_limiter=limiter or groq_limit,
         )
 
-    def chain(role: str, *models: BaseChatModel | None) -> ModelChain:
-        return ModelChain(role, tuple(m for m in models if m is not None))
+    def chain(role: str, *models: BaseChatModel | None, stop_on_rate_limit: bool = False) -> ModelChain:
+        return ModelChain(
+            role, tuple(m for m in models if m is not None), stop_on_rate_limit=stop_on_rate_limit
+        )
 
     fast, brief = settings.gemini_fast_model, settings.gemini_brief_model
     reasoning_gemini = gemini(fast, "medium")  # Google's guidance for tool calling: medium or high
@@ -300,8 +346,16 @@ def build_llms(settings: Settings) -> LLMBundle:
     return LLMBundle(
         reason=chain("reason", reasoning_gemini, reasoning_groq),
         plan=chain("plan", reasoning_gemini, reasoning_groq),  # same models; its own role in logs and tests
-        # 4096: one answer covers a batch of 20 postings (Phase 9), plus the model's reasoning.
-        extract=chain("extract", gemini(fast, "minimal"), groq_model(settings.groq_extract_model, 4096)),
+        # Reading postings: Groq's model has its own token-paced limiter (D68), and a rate limit or
+        # quota stops the run for a later resume instead of crawling on the fallback (D69).
+        extract=chain(
+            "extract",
+            gemini(fast, "minimal"),
+            groq_model(
+                settings.groq_extract_model, READ_MAX_TOKENS, _limiter(read_calls_per_minute(settings))
+            ),
+            stop_on_rate_limit=True,
+        ),
         brief=chain(
             "brief",
             gemini(brief, "low"),  # gemini-3.8-flash rejects "minimal"

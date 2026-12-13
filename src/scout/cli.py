@@ -11,6 +11,7 @@ otherwise crash the output, and "[...]" parts would silently disappear.
 from __future__ import annotations
 
 import logging
+import math
 import sys
 import uuid
 from collections.abc import Callable, Iterator
@@ -35,10 +36,11 @@ from scout.errors import ScoutError, ThreadNotFoundError
 from scout.graph import build_graph, mermaid, open_checkpointer
 from scout.llm import build_llms, enable_llm_cache, model_name, ping
 from scout.log import configure_logging, scrub
-from scout.models import HiringRequest, MarketStats, RequestOverrides, SearchPlan
+from scout.models import Funnel, HiringRequest, MarketStats, PostingReading, RequestOverrides, SearchPlan
 from scout.sources import OfflineSource, make_job_source
 from scout.sources.adzuna import CallCounter
 from scout.state import ScoutContext, initial_state
+from scout.tools import max_postings_per_run
 
 # The longest legal path is about 22 steps. A low limit turns a routing bug into a fast,
 # clear error instead of thousands of steps (LangGraph's default is far higher).
@@ -130,6 +132,12 @@ def _config(settings: Settings, thread_id: str) -> dict[str, Any]:
 
 def _stream(graph: Any, payload: Any, config: dict[str, Any], context: ScoutContext) -> None:
     """Run (or continue) the graph, printing each node as it finishes."""
+    funnel = (graph.get_state(config).values or {}).get("funnel")  # on resume: the saved one
+
+    def batches() -> int | None:
+        distinct = (funnel.unique - funnel.reposts) if funnel else 0
+        return math.ceil(distinct / context.settings.batch_size) if distinct else None
+
     for part in graph.stream(
         payload,
         config,
@@ -147,7 +155,12 @@ def _stream(graph: Any, payload: Any, config: dict[str, Any], context: ScoutCont
                     continue
                 note = " (restored from checkpoint)" if restored else ""
                 console.print(Text.assemble(("  ✓ ", "green"), node, (note, "dim")))
-                _describe(update)
+                if isinstance(update, dict) and isinstance(update.get("funnel"), Funnel):
+                    funnel = update["funnel"]
+                if node == "analyse_batch":
+                    _describe_batch(update, batches())
+                else:
+                    _describe(update)
         elif part["type"] == "custom":
             console.print(Text(f"    {part['data']}", style="dim"))
 
@@ -195,16 +208,31 @@ def _describe(update: Any) -> None:
         )
     for error in update.get("fetch_errors") or []:
         console.print(Text(f"    search problem: {error}", style="yellow"))
-    if update.get("unread_ids"):
-        unread = len(update["unread_ids"])
-        console.print(
-            Text(f"    could not read {unread} postings (no valid answer); the run goes on", style="yellow")
-        )
     market = update.get("market")
     if isinstance(market, MarketStats):
         _describe_market(market)
     for assumption in update.get("assumptions") or []:
         console.print(Text(f"    assumption: {assumption}", style="dim"))
+
+
+def _describe_batch(update: Any, total: int | None) -> None:
+    """One line per batch read: progress at scale, and which model did the reading (D68)."""
+    if not isinstance(update, dict):
+        return
+    number = (update.get("analysed_batches") or [0])[0] + 1
+    label = f"batch {number} of {total}" if total else f"batch {number}"
+    if update.get("unread_ids"):
+        unread = len(update["unread_ids"])
+        console.print(
+            Text(f"    {label}: could not read {unread} postings (no valid answer)", style="yellow")
+        )
+        return
+    readings = update.get("readings") or []
+    same = sum(PostingReading.model_validate(r).same_job for r in readings)
+    model = (update.get("batch_models") or ["?"])[0]
+    console.print(
+        Text(f"    Read {label}: {len(readings)} postings, {same} the same job ({model})", style="cyan")
+    )
 
 
 def _describe_market(market: MarketStats) -> None:
@@ -222,6 +250,8 @@ def _describe_market(market: MarketStats) -> None:
         )
     else:
         lines.append(f"Salary: {market.salary_disclosed} employer-disclosed figures, too few for a band")
+    if len(market.read_by) > 1:  # a fallback model read some batches: say so
+        lines.append("Batches read by: " + ", ".join(f"{m} ({n})" for m, n in sorted(market.read_by.items())))
     for line in lines:
         console.print(Text(f"    {line}", style="cyan"))
 
@@ -464,6 +494,8 @@ def doctor(
     )
     recordings = OfflineSource(settings.offline_dir)
     row("Offline recordings", "info", recordings.name)
+    most = max_postings_per_run(settings.run_policy())
+    row("Most postings per run", "info", f"{most} ({math.ceil(most / settings.batch_size)} LLM batches)")
     row("LLM cache", "info", "on" if settings.llm_cache else "off")
     row("LangSmith tracing", "info", "on" if settings.langsmith_tracing else "off")
 

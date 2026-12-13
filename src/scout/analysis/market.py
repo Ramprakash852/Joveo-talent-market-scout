@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import statistics
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 from scout.analysis.postings import fold
 from scout.analysis.screening import title_key
@@ -156,6 +156,7 @@ def market_stats(
     readings: Iterable[PostingReading],
     unread_ids: Iterable[str],
     searched_titles: Sequence[str],
+    read_by: Mapping[str, int] | None = None,
 ) -> MarketStats:
     """Every number the brief may use. The evidence set is the distinct postings the LLM read as
     the same job, at a level that fits the request."""
@@ -226,4 +227,5 @@ def market_stats(
         share_last_7_days=sum(a <= 7 for a in ages) / len(ages) if ages else None,
         seniority_mix=dict(Counter(read[p.id].seniority for p in same_job)),
         work_mode_mix=dict(Counter(read[p.id].work_mode for p in evidence)),
+        read_by=dict(read_by or {}),
     )

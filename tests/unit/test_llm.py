@@ -5,15 +5,23 @@ from __future__ import annotations
 import groq
 import httpx
 import pytest
+from langchain_core.exceptions import ModelRateLimitError
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableLambda
 from langchain_groq import ChatGroq
 from pydantic import BaseModel
 
 from scout.config import Settings
-from scout.errors import ConfigError, LLMOutputError, LLMUnavailableError
-from scout.llm import ModelChain, build_llms, is_bad_output, model_name, structured_runnable
-from tests.fakes import failing_model, fake_model, tool_reply
+from scout.errors import ConfigError, LLMOutputError, LLMQuotaError, LLMUnavailableError
+from scout.llm import (
+    ModelChain,
+    build_llms,
+    is_bad_output,
+    model_name,
+    read_calls_per_minute,
+    structured_runnable,
+)
+from tests.fakes import FailingChatModel, failing_model, fake_model, tool_reply
 
 QUESTION = [HumanMessage("What is the answer?")]
 
@@ -149,3 +157,40 @@ def test_each_role_gets_its_documented_models_and_settings():
 def test_missing_groq_key_leaves_gemini_only():
     s = Settings(_env_file=None, gemini_api_key="test-gemini", groq_api_key=None)
     assert len(build_llms(s).reason.models) == 1
+
+
+# --- Phase 10: reading postings at scale ----------------------------------------------------
+class RateLimitedModel(FailingChatModel):
+    def _generate(self, *args, **kwargs):
+        self.calls += 1
+        raise ModelRateLimitError("429 RESOURCE_EXHAUSTED: quota exceeded")
+
+
+def test_a_rate_limit_stops_a_reading_chain_without_trying_the_fallback():
+    limited = RateLimitedModel(messages=iter([]), disable_streaming=True, cache=False)
+    fallback = fake_model(tool_reply("Answer", {"value": 1}))
+    chain = ModelChain("extract", (limited, fallback), stop_on_rate_limit=True)
+    with pytest.raises(LLMQuotaError, match="resume in a minute"):
+        chain.invoke_structured(QUESTION, Answer)
+    assert fallback.prompts == []  # the slow fallback is never used for a quota (user decision)
+
+
+def test_other_chains_still_fall_back_on_a_rate_limit():
+    limited = RateLimitedModel(messages=iter([]), disable_streaming=True, cache=False)
+    fallback = fake_model(tool_reply("Answer", {"value": 1}))
+    assert ModelChain("brief", (limited, fallback)).invoke_structured(QUESTION, Answer).value == 1
+
+
+def test_an_outage_still_falls_back_when_reading():
+    fallback = fake_model(tool_reply("Answer", {"value": 2}))
+    chain = ModelChain("extract", (failing_model(), fallback), stop_on_rate_limit=True)
+    assert chain.invoke_structured_with_model(QUESTION, Answer) == (Answer(value=2), model_name(fallback))
+
+
+def test_groq_reading_is_paced_by_tokens_not_requests():
+    settings = Settings(_env_file=None, groq_api_key="gsk_test", batch_size=20, groq_tpm=8000, groq_rpm=8)
+    assert 1.0 < read_calls_per_minute(settings) < 1.1  # about one 20-posting batch a minute
+    bundle = build_llms(settings)
+    [groq_reader] = bundle.extract.models
+    assert groq_reader.rate_limiter.requests_per_second == pytest.approx(read_calls_per_minute(settings) / 60)
+    assert bundle.extract.stop_on_rate_limit and not bundle.reason.stop_on_rate_limit

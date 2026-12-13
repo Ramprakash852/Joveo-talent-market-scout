@@ -419,6 +419,9 @@ class MarketStats(_Model):
     share_last_7_days: float | None = None
     seniority_mix: dict[str, int] = Field(default_factory=dict)
     work_mode_mix: dict[str, int] = Field(default_factory=dict)
+    read_by: dict[str, int] = Field(
+        default_factory=dict
+    )  # batches read per model (fallbacks judge differently)
 
 
 # Every model that can appear inside graph state (checkpoint serializer allow-list).

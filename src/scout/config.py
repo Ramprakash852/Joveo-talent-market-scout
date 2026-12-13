@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     groq_extract_model: str = "openai/gpt-oss-20b"  # fallback for extraction (separate quota)
     gemini_rpm: float = Field(default=10, gt=0)  # client-side limit, below the free tier
     groq_rpm: float = Field(default=8, gt=0)
+    groq_tpm: float = Field(default=8000, gt=0)  # Groq free tier: tokens per minute, per model
     llm_timeout_s: float = Field(default=60, gt=0)
     llm_cache: bool = False  # development only: replay identical LLM calls from SQLite
 

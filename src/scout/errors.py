@@ -69,5 +69,10 @@ class LLMUnavailableError(ScoutError):
     """Every model in a role's chain failed with an API, network or quota error."""
 
 
+class LLMQuotaError(LLMUnavailableError):
+    """A provider said its rate limit or quota is reached. For reading postings the run stops
+    here instead of crawling on the slow fallback (user decision, D69): resume later."""
+
+
 class LLMOutputError(ScoutError):
     """Models answered, but never with output matching the schema, even after one repair round."""
