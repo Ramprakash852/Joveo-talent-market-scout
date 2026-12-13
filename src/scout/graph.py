@@ -1,7 +1,7 @@
 """Builds the LangGraph StateGraph: nodes, edges and the checkpointer.
 
-The wiring in build_builder() is the final architecture (docs/DECISIONS.md).
-Node bodies are filled in phase by phase; the edges do not change.
+The wiring in build_builder() is the architecture (docs/DECISIONS.md). Node bodies were filled
+in phase by phase; Phase 11 added frame_brief and its decision (no evidence: no LLM call).
 """
 
 from __future__ import annotations
@@ -17,7 +17,13 @@ from langgraph.graph.state import CompiledStateGraph
 
 from scout.models import STATE_MODELS
 from scout.nodes import analyse, brief, clarify, search
-from scout.routing import route_after_assess, route_after_collect, route_after_plan, route_after_validate
+from scout.routing import (
+    route_after_assess,
+    route_after_collect,
+    route_after_frame,
+    route_after_plan,
+    route_after_validate,
+)
 from scout.state import ScoutContext, ScoutState
 from scout.tools import search_tool_node
 
@@ -31,6 +37,7 @@ NODES = {
     "broaden_search": search.broaden_search,
     "analyse_batch": analyse.analyse_batch,
     "aggregate_market": analyse.aggregate_market,
+    "frame_brief": brief.frame_brief,
     "write_brief": brief.write_brief,
     "validate_brief": brief.validate_brief,
     "render_brief": brief.render_brief,
@@ -55,7 +62,9 @@ def build_builder() -> StateGraph:
     )
     builder.add_edge("broaden_search", "fetch_postings")
     builder.add_edge("analyse_batch", "aggregate_market")  # runs once, after every Send task
-    builder.add_edge("aggregate_market", "write_brief")
+    builder.add_edge("aggregate_market", "frame_brief")
+    # No postings for the job: render the template brief without calling the LLM.
+    builder.add_conditional_edges("frame_brief", route_after_frame, ["write_brief", "render_brief"])
     builder.add_edge("write_brief", "validate_brief")
     builder.add_conditional_edges("validate_brief", route_after_validate, ["write_brief", "render_brief"])
     builder.add_edge("render_brief", END)

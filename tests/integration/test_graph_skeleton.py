@@ -10,7 +10,7 @@ from pydantic import BaseModel, SecretStr
 
 from scout import graph as graph_module
 from scout.graph import NODES, build_graph, mermaid, open_checkpointer
-from scout.models import STATE_MODELS, Funnel, JobQuery, Posting, RunPolicy
+from scout.models import STATE_MODELS, Brief, Funnel, JobQuery, Posting, RunPolicy
 from scout.state import ScoutContext, ScoutState, initial_state
 from tests.fakes import FakeSource, clear_bundle
 
@@ -50,7 +50,8 @@ def test_finished_state_survives_a_process_restart_without_serializer_warnings(s
     graph = build_graph(open_checkpointer(settings.checkpoint_db))
     snapshot = graph.get_state({"configurable": {"thread_id": "restart-me"}})
     assert not snapshot.next and not snapshot.tasks  # finished
-    assert snapshot.values["brief_source"] == "skeleton"
+    assert snapshot.values["brief_source"] == "template"  # nothing found: no LLM call for the words
+    assert isinstance(snapshot.values["brief"], Brief)
     assert isinstance(snapshot.values["policy"], RunPolicy)
     # Warnings here would mean a state model is missing from the allow-list.
     assert not [r for r in caplog.records if "unregistered" in r.getMessage() or "Blocked" in r.getMessage()]

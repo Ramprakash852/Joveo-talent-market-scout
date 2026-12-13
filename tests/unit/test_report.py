@@ -1,0 +1,184 @@
+"""Phase 11: Python's checks on the LLM's draft, the template brief, and the rendered output."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+
+from scout.analysis.framing import frame_brief
+from scout.models import (
+    BriefDraft,
+    Funnel,
+    InsightDraft,
+    MarketStats,
+    QAPair,
+    RunNotes,
+)
+from scout.report import check_draft, compose, fill, md, template_draft, to_markdown
+from tests.unit.test_framing import POLICY, REQUEST, attempt, stats
+
+FRAME = frame_brief(REQUEST, POLICY, stats(), None, [attempt()])
+NOW = datetime(2026, 12, 13, tzinfo=UTC)
+
+
+def draft(**changes) -> BriefDraft:
+    good = dict(
+        summary="{role} hiring in {place} is busy: {evidence} of the {read} postings are this job. "
+        "Pay is rarely shown.",
+        insights=[
+            InsightDraft(fact="demand", text="{employers} employers are hiring, so expect competition."),
+            InsightDraft(
+                fact="pay", text="Directional: only {pay_n} disclosed salaries, from {pay_low} to {pay_high}."
+            ),
+            InsightDraft(fact="skills", text="Lead the ad with {top_skills}, a directional signal."),
+        ],
+        job_title="senior data analyst",
+        outlook_reason="{employers_30d} employers posted this job in the last {pace_window}.",
+    )  # fmt: skip
+    return BriefDraft(**(good | changes))
+
+
+def insight(fact: str, text: str) -> list[InsightDraft]:
+    return [InsightDraft(fact=fact, text=text), *draft().insights[1:]]
+
+
+def test_a_good_draft_passes():
+    assert check_draft(draft(), FRAME) == []
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({"summary": "There are 48 postings. Pay is rare."}, "summary: digits outside placeholders"),
+        ({"summary": "About half are senior. Pay is rare."}, "summary: number words (half)"),
+        ({"summary": "Twenty employers hire. Pay is rare."}, "summary: number words (twenty)"),
+        ({"summary": "Busy market."}, "summary: 1 sentences; write 2-3"),
+        ({"summary": "{salary} is high. Pay is rare."}, "summary: unknown placeholders {salary}"),
+        (
+            {"summary": "{0.__class__} leaks. Pay is rare."},
+            "summary: a curly brace that is not a placeholder",
+        ),
+        (
+            {"insights": insight("demand", "Pay is {pay_low}.")},
+            "insight 1 (demand): unknown placeholders {pay_low}",
+        ),
+        ({"insights": insight("salary", "Pay is low.")}, "insight 1: unknown fact id 'salary'"),
+        ({"insights": insight("pay", "Pay is rare.")}, "insight 2: fact 'pay' is already used"),
+        ({"insights": draft().insights[:2]}, "insights: 2 given; give 3-6"),
+        ({"job_title": "Data Wizard"}, "job_title: 'Data Wizard' is not one of the options"),
+        (
+            {"outlook_reason": "Many employers. Fast pace."},
+            "outlook_reason: write exactly one short sentence",
+        ),
+        ({"outlook_reason": "{pay_low} is low."}, "outlook_reason: unknown placeholders {pay_low}"),
+    ],
+)
+def test_each_rule_names_the_problem_for_the_llm(changes, problem):
+    problems = check_draft(draft(**changes), FRAME)
+    assert any(p.startswith(problem) for p in problems), problems
+
+
+def test_one_is_not_a_number_word():
+    assert check_draft(draft(summary="One employer leads. {evidence} postings in all."), FRAME) == []
+
+
+def test_fill_is_a_lookup_not_str_format():
+    values = {"evidence": "48"}
+    assert fill("{evidence} of {read}", values) == "48 of {read}"
+    assert fill("{0.__class__} {evidence.real}", values) == "{0.__class__} {evidence.real}"
+
+
+# --- The template brief: always valid, for every kind of run ---------------------------------
+@pytest.mark.parametrize(
+    "frame",
+    [
+        FRAME,
+        frame_brief(REQUEST, POLICY, stats(evidence=12, salary=None, skills_named_in=0, skills=[]), None, []),
+        frame_brief(REQUEST, POLICY, MarketStats(), None, [attempt()]),
+        frame_brief(REQUEST, POLICY, stats(), stats(evidence=20, employers=18), [attempt()]),
+        frame_brief(
+            REQUEST.model_copy(update={"seniority": "senior"}), POLICY, stats(top_employers=[]), None, []
+        ),
+    ],
+    ids=["sufficient", "thin", "none", "widened", "senior"],
+)
+def test_the_template_draft_passes_the_same_checks(frame):
+    assert check_draft(template_draft(frame), frame) == []
+
+
+# --- The final brief -------------------------------------------------------------------------
+def notes() -> RunNotes:
+    return RunNotes(
+        questions=[QAPair(round=1, question="Which kind of engineer?", answer="Software", used_default=True)],
+        assumptions=["Work mode: any (not specified)"],
+        searches=[attempt()],
+        funnel=Funnel(fetched=95, unique=89, reposts=4),
+        postings_analysed=85,
+        postings_not_read=0,
+        notes=["a note"],
+    )
+
+
+def brief(the_draft=None, market=None):
+    return compose(
+        request=REQUEST, frame=FRAME, draft=the_draft or draft(), written_by="gemini-test",
+        market=market or stats(), notes=notes(), generated_at=NOW,
+    )  # fmt: skip
+
+
+def test_confidence_counts_and_ids_come_from_python_not_the_llm():
+    result = brief()
+    pay = result.insights[1]
+    assert pay.text == "Directional: only 5 disclosed salaries, from INR 600,000 to INR 1,950,000."
+    assert (pay.topic, pay.confidence, pay.postings, pay.evidence_ids) == (
+        "Pay",
+        "low",
+        5,
+        ["s1", "s2", "s3", "s4", "s5"],
+    )
+    assert result.recommendations.job_title == "Senior Data Analyst"  # the option's own spelling
+    assert result.hiring_outlook.label == "Competitive" and result.hiring_outlook.reason.startswith(
+        "42 employers"
+    )
+    assert result.summary.startswith("Data Analyst hiring in Bangalore is busy: 48 of the 85 postings")
+
+
+def test_the_json_round_trips():
+    result = brief()
+    assert type(result).model_validate_json(result.model_dump_json()) == result
+
+
+def test_the_markdown_has_every_required_section():
+    text = to_markdown(brief())
+    for heading in (
+        "## Summary",
+        "## Hiring outlook: Competitive",
+        "## Insights",
+        "## Recommendations",
+        "## Run notes",
+    ):
+        assert heading in text
+    assert (
+        "1. 43 employers are hiring, so expect competition.  \n   _Demand and volume · **high** confidence"
+        in text
+    )
+    assert "- Which kind of engineer? → Software (the default)" in text
+    assert "**Salary band:** INR 600,000 to INR 1,950,000 a year (full range of 5 employer-disclosed" in text
+
+
+def test_text_from_postings_and_the_llm_cannot_inject_markup():
+    sneaky = draft(summary="[Click](https://evil.example) for **{evidence}** jobs. <b>Pay</b> is rare.")
+    text = to_markdown(brief(sneaky))
+    assert r"\[Click\](https://evil.example) for \*\*48\*\* jobs. \<b\>Pay\</b\> is rare." in text
+    assert md("Acme_Corp #1 | *x*") == r"Acme\_Corp \#1 \| \*x\*"
+
+
+def test_thin_evidence_shows_the_banner_first():
+    thin = frame_brief(REQUEST, POLICY, stats(evidence=12), None, [attempt(relevant=14)])
+    result = compose(
+        request=REQUEST, frame=thin, draft=template_draft(thin), written_by="template",
+        market=stats(evidence=12), notes=notes(), generated_at=NOW,
+    )  # fmt: skip
+    text = to_markdown(result)
+    assert text.index("> **Insufficient evidence") < text.index("## Summary")

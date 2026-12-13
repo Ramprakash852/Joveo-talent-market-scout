@@ -4,11 +4,11 @@ A human-in-the-loop AI agent, built with **LangGraph** and **LangChain**, that t
 ("Data Analyst, Bangalore") into a short, evidence-backed talent market brief: how many jobs are open,
 what they pay, which skills employers ask for, and how hard the role will be to hire.
 
-> **Status: Phase 10 of 15.** Intake, the clarification pause, search planning, the plan-review pause,
-> the job search (live Adzuna API or offline recordings), repost removal, search broadening and the
-> analysis of each posting (batched, at any scale) are real; the brief is still a stub (a *walking skeleton*: every node and routing
-> decision exists and is filled in phase by phase). See [docs/DECISIONS.md](docs/DECISIONS.md) for the
-> design decisions and trade-offs.
+> **Status: Phase 11 of 15.** Intake, the clarification pause, search planning, the plan-review pause,
+> the job search (live Adzuna API or offline recordings), repost removal, search broadening, the
+> analysis of each posting (batched, at any scale) and the structured brief (JSON and Markdown) are
+> real. Still to come: the evidence appendix, failure-handling polish, sample runs and the write-up.
+> See [docs/DECISIONS.md](docs/DECISIONS.md) for the design decisions and trade-offs.
 
 ## Setup
 
@@ -86,6 +86,27 @@ any), a salary band from employer-disclosed salaries only, and demand signals fo
 of 20, two at a time, with one progress line per batch. If the LLM provider reports a rate limit or
 its free daily quota, the run stops and says so; `scout resume <id>` later reads only the batches not
 yet read (the free Gemini quota resets at midnight Pacific).
+
+**The brief.** Python first decides everything the brief may say: a list of facts (demand, top
+employers, how recent, pay, skills, seniority, titles), each with its numbers, the postings behind it
+and a confidence tag, plus the hiring-outlook label and the job titles that may be recommended. The LLM
+then picks the 3-6 facts that matter most and writes the summary, the insights and the one-line outlook
+reason, writing every number as a placeholder such as `{evidence}` that Python fills in. Python checks
+the draft (no digits or number words, only known placeholders, a title from the options); a rejected
+draft goes back to the LLM once with the reasons, and if it still fails, or no model answers, the brief
+uses Python's own wording of the same facts. Every run ends with a complete brief, saved as
+`runs/<thread>/brief.json` and `brief.md`.
+
+- **Confidence** (on every insight): high from 30 postings, medium from 10, low below; one level lower
+  when the finding covers under half of the postings (pay, skills, seniority usually do), includes a
+  wider area, or 20% or more of the postings could not be read.
+- **Hiring outlook**, by a fixed rule on demand in the requested place: fewer than 10 employers posting
+  in the last 30 days is *Favourable*, 10-74 *Competitive*, 75 or more *Hard to fill*; one employer with
+  half the postings makes it one step easier; a senior or lead hire, or 40% or more of the postings in
+  the last 7 days, each make it one step harder. Postings show demand, not candidates, so the outlook's
+  confidence is never above medium.
+- **Thin evidence** (under 30 postings for the job) puts a Python-written warning at the top; with no
+  postings at all, the LLM is not called.
 
 **Job data.** `JOBS_SOURCE=adzuna` searches the live Adzuna API: up to 50 postings per page, newest
 first, until the plan's target is reached, with at most 8 calls per run (`ADZUNA_MAX_CALLS_PER_RUN`) and

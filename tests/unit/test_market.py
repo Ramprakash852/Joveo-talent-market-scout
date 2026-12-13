@@ -179,3 +179,20 @@ def test_nothing_read_gives_empty_numbers_not_errors():
         None,
     )
     assert stats.skills == [] and stats.top_employer is None
+
+
+def test_pace_and_the_outlooks_employer_count_look_at_the_last_30_days_only():
+    """A 60-day window must not dilute pace (D73): older postings count in ages, not in pace."""
+    ages = [0, 2, 5, 10, 20, 29, 40, 50, 59]  # days before the newest posting
+    postings_ = [
+        posting(i, created=NOW - timedelta(days=age), company="Big Co" if i < 3 else f"Co {i}")
+        for i, age in enumerate(ages)
+    ]
+    postings_.append(posting(99, company="Undated Co"))  # no date: cannot be shown to be old
+    readings = [reading(p.id[1:]) for p in postings_]
+    stats = market_stats(REQUEST, POLICY, postings_, readings, [], ["Data Analyst"])
+    assert stats.median_age_days == 20.0  # every dated posting, 60 days included
+    assert (stats.postings_last_30_days, stats.employers_last_30_days) == (7, 5)  # 6 dated + undated
+    assert stats.share_last_7_days == 3 / 6  # of the 6 DATED postings from the last 30 days
+    assert [(c.name, c.postings) for c in stats.top_employers][:2] == [("Big Co", 3), ("Co 3", 1)]
+    assert stats.top_employer == stats.top_employers[0]

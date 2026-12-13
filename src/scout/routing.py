@@ -15,7 +15,7 @@ from langgraph.graph import END
 from langgraph.types import Send
 
 from scout.broadening import can_widen
-from scout.models import HiringRequest, Posting, RunPolicy, SearchPlan
+from scout.models import BriefFrame, HiringRequest, Posting, RunPolicy, SearchPlan
 from scout.state import ScoutState
 
 
@@ -83,10 +83,18 @@ def route_after_collect(state: ScoutState) -> str | list[Send]:
     ]
 
 
+def route_after_frame(state: ScoutState) -> Literal["write_brief", "render_brief"]:
+    """No postings for the job: nothing for an LLM to write about, so render the template brief."""
+    frame = BriefFrame.model_validate(state["brief_frame"])
+    return "render_brief" if frame.evidence_status == "none" else "write_brief"
+
+
 def route_after_validate(state: ScoutState) -> Literal["write_brief", "render_brief"]:
     """Retry the brief once with the validation errors; otherwise render (template if still invalid)."""
     if state.get("brief_valid"):
         return "render_brief"
+    if state.get("brief_draft") is None:
+        return "render_brief"  # every model was down or invalid: asking again would not help
     if state.get("brief_attempts", 0) < _policy(state).max_brief_attempts:
         return "write_brief"
     return "render_brief"

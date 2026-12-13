@@ -413,15 +413,139 @@ class MarketStats(_Model):
     salary_disclosed: int = 0  # evidence postings with an employer-disclosed salary
     salary_estimates_ignored: int = 0  # evidence postings with only an Adzuna estimate
     employers: int = 0
-    top_employer: Count | None = None
+    top_employer: Count | None = None  # = top_employers[0]; kept so earlier checkpoints still load
+    top_employers: list[Count] = Field(default_factory=list)  # the most active hiring employers
     newest_posting: datetime | None = None  # ages below count back from this, not from today
     median_age_days: float | None = None
-    share_last_7_days: float | None = None
+    # Pace (D67, D73): over the 30 days before the newest posting, so a 60-day window does not
+    # dilute it. Steady demand would put about 7/30 = 23% in the last 7 days.
+    postings_last_30_days: int = 0  # dated evidence postings in those 30 days
+    employers_last_30_days: int = 0  # distinct employers among them (the outlook's demand signal)
+    share_last_7_days: float | None = None  # of postings_last_30_days
     seniority_mix: dict[str, int] = Field(default_factory=dict)
     work_mode_mix: dict[str, int] = Field(default_factory=dict)
     read_by: dict[str, int] = Field(
         default_factory=dict
     )  # batches read per model (fallbacks judge differently)
+
+
+# --- The brief (Phase 11) -------------------------------------------------------------------
+# Python frames the brief (BriefFrame: facts with their numbers, confidence and posting ids;
+# the outlook label; title options). The LLM writes the words around them (BriefDraft), with
+# every number as a {placeholder} Python fills in. The final Brief is the JSON output.
+Confidence = Literal["high", "medium", "low"]
+OutlookLabel = Literal["Favourable", "Competitive", "Hard to fill"]
+EvidenceStatus = Literal["sufficient", "thin", "none"]
+
+
+class Fact(_Model):
+    """One finding Python can stand behind: what the brief may say, and the postings behind it."""
+
+    id: str  # e.g. "demand", "pay"
+    topic: str  # e.g. "Demand and volume"
+    statement: str  # Python's own wording, with {placeholders}: the template brief uses it
+    values: dict[str, str]  # placeholder -> formatted value, e.g. {"evidence": "48"}
+    postings: int  # how many postings the finding rests on
+    confidence: Confidence
+    basis: str  # why that confidence, e.g. "12 postings; covers 12 of 48 (partial)"
+    ids: list[str]
+
+
+class Outlook(_Model):
+    """The hiring-outlook label, chosen by a fixed rule from demand signals (D20, D73)."""
+
+    label: OutlookLabel
+    confidence: Confidence
+    postings: int  # the postings the signals come from
+    values: dict[str, str]  # the signals as placeholders, e.g. {"employers_30d": "43"}
+    steps: list[str]  # how the rule reached the label, in plain words
+    reason: str  # Python's own one-sentence reason, with {placeholders} (the template uses it)
+
+
+class BriefFrame(_Model):
+    """Everything Python decides before the LLM writes: the LLM chooses and phrases, never counts."""
+
+    evidence_status: EvidenceStatus
+    banner: str | None  # Python's warning when evidence is thin or missing (D61)
+    facts: list[Fact]
+    outlook: Outlook
+    general: dict[str, str]  # placeholders any text may use: role, place, country
+    title_options: list[str]  # the LLM picks the recommended title from these
+    lead_skills: list[Count]  # skills named in at least 2 evidence postings, most common first
+    skills_note: str  # e.g. "directional: only 12 of 48 postings name a skill"
+    summary: str  # Python's own summary, with {placeholders} (the template uses it)
+
+
+# What the LLM returns. Descriptions are written for the model (they are part of the schema).
+class InsightDraft(_Model):
+    """One insight about exactly one fact."""
+
+    fact: str = Field(description="The id of ONE fact from the list")
+    text: str = Field(
+        description="One or two sentences for the client. Numbers only as {placeholders} of that fact "
+        "or the general ones; no digits"
+    )
+
+
+class BriefDraft(_Model):
+    """The narrative of the brief. Every number is written as a {placeholder} from the facts."""
+
+    summary: str = Field(description="2-3 sentences on the market for this role and place")
+    insights: list[InsightDraft] = Field(description="3-6 insights, most useful first, each a different fact")
+    job_title: str = Field(description="Exactly one of the title options")
+    outlook_reason: str = Field(description="ONE sentence: why the given outlook label fits the signals")
+
+
+# The final brief: the JSON output (and the source of the Markdown).
+class Insight(_Model):
+    topic: str
+    text: str
+    confidence: Confidence
+    postings: int
+    basis: str
+    evidence_ids: list[str]
+
+
+class Recommendations(_Model):
+    job_title: str
+    salary_band: SalaryBand | None  # employer-disclosed salaries only
+    salary_text: str
+    lead_skills: list[str]
+    skills_text: str
+
+
+class HiringOutlook(_Model):
+    label: OutlookLabel
+    reason: str
+    confidence: Confidence
+    signals: dict[str, str]
+    rule_steps: list[str]
+
+
+class RunNotes(_Model):
+    questions: list[QAPair]
+    assumptions: list[str]
+    searches: list[SearchAttempt]
+    funnel: Funnel
+    postings_analysed: int
+    postings_not_read: int
+    notes: list[str]  # anything else the reader should know (fallbacks, fetch problems)
+
+
+class Brief(_Model):
+    """The market brief, as written to brief.json."""
+
+    request: HiringRequest
+    generated_at: datetime
+    evidence_status: EvidenceStatus
+    banner: str | None
+    summary: str
+    insights: list[Insight]
+    recommendations: Recommendations
+    hiring_outlook: HiringOutlook
+    run_notes: RunNotes
+    written_by: str  # the model that wrote the words, or "template"
+    market: MarketStats  # every figure the text uses, with the posting ids behind it
 
 
 # Every model that can appear inside graph state (checkpoint serializer allow-list).
@@ -442,4 +566,14 @@ STATE_MODELS: tuple[type[BaseModel], ...] = (
     Count,
     TitleYield,
     SalaryBand,
+    Fact,
+    Outlook,
+    BriefFrame,
+    InsightDraft,
+    BriefDraft,
+    Insight,
+    Recommendations,
+    HiringOutlook,
+    RunNotes,
+    Brief,
 )

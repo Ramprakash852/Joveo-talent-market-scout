@@ -27,6 +27,9 @@ from scout.models import (
 
 TOP_SKILLS = 10
 TOP_TITLES = 5
+TOP_EMPLOYERS = 5
+PACE_WINDOW_DAYS = 30  # pace and the outlook's employer count look at the 30 days before the newest
+RECENT_DAYS = 7
 # A disclosed salary whose midpoint is under this share of the median is probably monthly or
 # hourly, not annual (every disclosed figure measured so far looked annual: an assumption).
 NOT_ANNUAL_BELOW = 0.25
@@ -199,11 +202,16 @@ def market_stats(
         if posting.company:
             employers[fold(posting.company).strip()].append(posting.id)
             employer_names[fold(posting.company).strip()][posting.company] += 1
-    top_employer = _counts(employers, _display_names(employer_names), n, 1)
+    top_employers = _counts(employers, _display_names(employer_names), n, TOP_EMPLOYERS)
 
+    # Ages count back from the newest posting found, so an offline replay is not "old" (D67).
     dates = [p.created for p in evidence if p.created]
     newest = max(dates, default=None)
-    ages = sorted((newest - d).total_seconds() / 86400 for d in dates) if newest else []
+    age = {p.id: (newest - p.created).total_seconds() / 86400 for p in evidence if p.created and newest}
+    ages = sorted(age.values())
+    # Undated postings cannot be shown to be old, so they count as recent demand; Adzuna dates every ad.
+    last_30 = [p for p in evidence if age.get(p.id, 0.0) <= PACE_WINDOW_DAYS]
+    dated_30 = [age[p.id] for p in last_30 if p.id in age]
 
     return MarketStats(
         distinct=len(distinct),
@@ -221,10 +229,13 @@ def market_stats(
         salary_disclosed=sum(disclosed(p) for p in evidence),
         salary_estimates_ignored=sum(p.salary_is_predicted and _midpoint(p) is not None for p in evidence),
         employers=len(employers),
-        top_employer=top_employer[0] if top_employer else None,
+        top_employer=top_employers[0] if top_employers else None,
+        top_employers=top_employers,
         newest_posting=newest,
         median_age_days=round(statistics.median(ages), 1) if ages else None,
-        share_last_7_days=sum(a <= 7 for a in ages) / len(ages) if ages else None,
+        postings_last_30_days=len(last_30),
+        employers_last_30_days=len({fold(p.company).strip() for p in last_30 if p.company}),
+        share_last_7_days=sum(a <= RECENT_DAYS for a in dated_30) / len(dated_30) if dated_30 else None,
         seniority_mix=dict(Counter(read[p.id].seniority for p in same_job)),
         work_mode_mix=dict(Counter(read[p.id].work_mode for p in evidence)),
         read_by=dict(read_by or {}),

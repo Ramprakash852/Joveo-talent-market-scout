@@ -1,0 +1,133 @@
+"""Phase 11 through the real graph: Python frames, the LLM writes, Python checks and renders."""
+
+from __future__ import annotations
+
+from scout.analysis.postings import fold
+from scout.graph import build_graph, open_checkpointer
+from scout.models import Brief, Posting
+from scout.sources.base import PAGE_SIZE, SearchPage
+from scout.state import ScoutContext, initial_state
+from tests.fakes import (
+    FakeSource,
+    assessment,
+    failing_model,
+    fake_bundle,
+    fake_model,
+    plan_reply,
+    reading_model,
+    tool_reply,
+)
+
+GOOD = {
+    "summary": "{role} employers in {place} are hiring: {evidence} of the {read} postings are this job. "
+    "None of them show pay.",
+    "insights": [
+        {"fact": "demand", "text": "{employers} employers posted this job, so candidates have choices."},
+        {"fact": "pay", "text": "No posting shows a salary, so pay will be negotiated."},
+        {"fact": "titles", "text": "Use the title employers use most: {common_titles}."},
+    ],
+    "job_title": "Data Analyst",
+    "outlook_reason": "{employers_30d} employers posted this job in the last {pace_window}.",
+}
+BAD = GOOD | {"summary": "There are 45 postings in Bangalore. Pay is hidden."}
+
+
+def postings(n, prefix="p", area=("India", "Karnataka", "Bangalore")):
+    return [
+        Posting(id=f"{prefix}{i:03d}", title="Data Analyst", company=f"{prefix} Co {i}", area=list(area))
+        for i in range(n)
+    ]
+
+
+def run(settings, source, brief_model, thread="t"):
+    graph = build_graph(open_checkpointer(settings.checkpoint_db))
+    bundle = fake_bundle(fake_model(assessment()), fake_model(plan_reply()), reading_model(), brief_model)
+    start = initial_state("Data Analyst, Bangalore", settings.run_policy(), auto_approve_plan=True)
+    return graph.invoke(
+        start,
+        {"configurable": {"thread_id": thread}},
+        context=ScoutContext(settings=settings, llms=bundle, job_source=source),
+        version="v2",
+        durability="sync",
+    ).value
+
+
+def draft_reply(args):
+    return tool_reply("BriefDraft", args, "brief")
+
+
+def test_a_valid_draft_becomes_the_brief_with_python_numbers(settings):
+    writer = fake_model(draft_reply(GOOD))
+    out = run(settings, FakeSource(postings(45)), writer)
+    brief: Brief = out["brief"]
+    assert out["brief_source"] == "llm" and out["brief_attempts"] == 1
+    assert brief.summary.startswith("Data Analyst employers in Bangalore are hiring: 45 of the 45 postings")
+    assert brief.insights[0].text == "45 employers posted this job, so candidates have choices."
+    assert (brief.insights[0].confidence, brief.insights[0].postings) == ("high", 45)
+    assert brief.hiring_outlook.label == "Competitive"  # 45 employers; undated ads count as recent
+    prompt = writer.prompts[0][-1].content
+    assert "<facts>" in prompt and "[demand] Demand and volume: high confidence" in prompt
+    assert "## Hiring outlook: Competitive" in out["brief_markdown"]
+
+
+def test_a_rejected_draft_is_rewritten_once_with_the_problems(settings):
+    writer = fake_model(draft_reply(BAD), draft_reply(GOOD))
+    out = run(settings, FakeSource(postings(45)), writer)
+    assert out["brief_source"] == "llm" and out["brief_attempts"] == 2
+    retry = writer.prompts[1][-1].content
+    assert "It was rejected because" in retry and "summary: digits outside placeholders" in retry
+    assert "There are 45 postings" in retry  # the model sees its own rejected draft
+
+
+def test_a_draft_rejected_twice_falls_back_to_the_template(settings):
+    out = run(settings, FakeSource(postings(45)), fake_model(draft_reply(BAD), draft_reply(BAD)))
+    brief: Brief = out["brief"]
+    assert out["brief_source"] == "template" and brief.written_by == "template"
+    assert brief.run_notes.notes[0].startswith(
+        "The LLM's draft failed Python's checks twice (summary: digits"
+    )
+    assert brief.summary.startswith("45 of the 45 postings read are Data Analyst jobs in Bangalore")
+
+
+def test_every_brief_model_down_still_gives_a_complete_brief_without_retrying(settings):
+    down = failing_model()
+    out = run(settings, FakeSource(postings(45)), down)
+    assert out["brief_source"] == "template" and out["brief_attempts"] == 1
+    assert down.calls == 1  # one model, one try: asking again would not help
+    assert out["brief"].run_notes.notes[0] == (
+        "Every brief model was unavailable, so the words come from Python's templates."
+    )
+
+
+def test_no_postings_means_no_llm_call_and_an_honest_brief(settings):
+    writer = fake_model()  # no scripted answer: calling it would fail the test
+    out = run(settings, FakeSource([]), writer)
+    brief: Brief = out["brief"]
+    assert writer.prompts == []
+    assert brief.evidence_status == "none" and brief.insights == []
+    assert brief.banner.startswith("No postings for this job were found after 3 searches")
+    assert "No findings: there were no postings for this job." in out["brief_markdown"]
+
+
+class PlaceSource(FakeSource):
+    """Filters by place, as Adzuna does: a posting matches when its area path names the place."""
+
+    def search(self, query):
+        self.calls.append(query)
+        place = fold(query.where.split(",")[0]).strip()
+        found = [p for p in self.postings if place in {fold(a) for a in p.area}]
+        start = (query.page - 1) * PAGE_SIZE
+        return SearchPage(total_matches=len(found), postings=found[start : start + PAGE_SIZE])
+
+
+def test_a_widened_place_shows_the_place_itself_and_judges_the_outlook_there(settings):
+    source = PlaceSource(postings(10) + postings(25, "m", ("India", "Karnataka", "Mysore")))
+    out = run(settings, source, failing_model())
+    attempts = out["search_attempts"]
+    assert [a.where for a in attempts] == ["Bangalore", "Bangalore", "Karnataka"]  # window, then region
+    frame = out["brief_frame"]
+    local = next(f for f in frame.facts if f.id == "local")
+    assert (local.values["local_evidence"], local.values["evidence"]) == ("10", "35")
+    assert frame.outlook.values["employers_30d"] == "10"  # Bangalore's employers, not Karnataka's 35
+    demand = next(f for f in frame.facts if f.id == "demand")
+    assert demand.confidence == "medium" and "wider area" in demand.basis

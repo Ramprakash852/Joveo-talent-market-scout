@@ -36,7 +36,16 @@ from scout.errors import ScoutError, ThreadNotFoundError
 from scout.graph import build_graph, mermaid, open_checkpointer
 from scout.llm import build_llms, enable_llm_cache, model_name, ping
 from scout.log import configure_logging, scrub
-from scout.models import Funnel, HiringRequest, MarketStats, PostingReading, RequestOverrides, SearchPlan
+from scout.models import (
+    Brief,
+    BriefFrame,
+    Funnel,
+    HiringRequest,
+    MarketStats,
+    PostingReading,
+    RequestOverrides,
+    SearchPlan,
+)
 from scout.sources import OfflineSource, make_job_source
 from scout.sources.adzuna import CallCounter
 from scout.state import ScoutContext, initial_state
@@ -213,6 +222,35 @@ def _describe(update: Any) -> None:
         _describe_market(market)
     for assumption in update.get("assumptions") or []:
         console.print(Text(f"    assumption: {assumption}", style="dim"))
+    _describe_brief(update)
+
+
+def _describe_brief(update: dict[str, Any]) -> None:
+    """The brief steps: what Python decided, which model wrote, and why a draft was rejected."""
+    frame = update.get("brief_frame")
+    if isinstance(frame, BriefFrame):
+        o = frame.outlook
+        console.print(
+            Text(
+                f"    Outlook: {o.label} ({o.confidence} confidence) · evidence {frame.evidence_status} "
+                f"· {len(frame.facts)} facts for the LLM to choose from",
+                style="cyan",
+            )
+        )
+        if frame.banner:
+            console.print(Text(f"    {frame.banner}", style="yellow"))
+    if "brief_writer" in update:
+        if update.get("brief_writer"):
+            attempt = update.get("brief_attempts", 1)
+            console.print(Text(f"    Draft {attempt} written by {update['brief_writer']}", style="cyan"))
+        elif update.get("brief_failure"):
+            console.print(Text(f"    {update['brief_failure']}", style="yellow"))
+    if update.get("brief_valid") is False and update.get("validation_errors"):
+        errors = update["validation_errors"]
+        more = f" (+{len(errors) - 3} more)" if len(errors) > 3 else ""
+        console.print(Text(f"    Draft rejected: {'; '.join(errors[:3])}{more}", style="yellow"))
+    if update.get("brief_source"):
+        console.print(Text(f"    Brief ready (words: {update['brief_source']})", style="cyan"))
 
 
 def _describe_batch(update: Any, total: int | None) -> None:
@@ -365,16 +403,24 @@ def _answer_until_done(graph: Any, config: dict[str, Any], context: ScoutContext
         _stream(graph, Command(resume=resume), config, context)
 
 
-def _show_outcome(graph: Any, config: dict[str, Any], thread_id: str) -> None:
-    """Print the brief, or why there is none. A run that stopped without a brief exits with 3."""
+def _show_outcome(graph: Any, config: dict[str, Any], thread_id: str, settings: Settings) -> None:
+    """Print the brief and save it as JSON and Markdown, or say why there is none (exit 3)."""
     values = graph.get_state(config).values
     stopped = values.get("abort_reason") or (None if values.get("request") else "No validated request.")
     if stopped:
         console.print(Panel(Text(stopped), title="Stopped", border_style="red"))
         raise typer.Exit(3)
+    markdown = values.get("brief_markdown", "")
     console.print()
-    console.print(Markdown(values.get("brief_markdown", "")))
-    console.print(f"\n[dim]thread {thread_id}[/dim]")
+    console.print(Markdown(markdown))
+    brief = values.get("brief")
+    if isinstance(brief, Brief):
+        folder = settings.runs_dir / thread_id
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "brief.json").write_text(brief.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        (folder / "brief.md").write_text(markdown, encoding="utf-8")
+        console.print(Text(f"\nSaved {folder / 'brief.json'} and brief.md", style="dim"))
+    console.print(f"[dim]thread {thread_id}[/dim]")
 
 
 @app.command()
@@ -410,7 +456,7 @@ def run(
     with _resume_hint(thread_id):
         _stream(graph, initial_state(request, settings.run_policy(), overrides, yes), config, context)
         _answer_until_done(graph, config, context)
-    _show_outcome(graph, config, thread_id)
+    _show_outcome(graph, config, thread_id, settings)
 
 
 @app.command()
@@ -435,7 +481,7 @@ def resume(thread_id: Annotated[str, typer.Argument(help="Thread id printed by `
             _answer_until_done(graph, config, context)
         else:
             console.print("This run has already finished.")
-    _show_outcome(graph, config, thread_id)
+    _show_outcome(graph, config, thread_id, settings)
 
 
 @app.command("graph")

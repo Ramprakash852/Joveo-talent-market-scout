@@ -10,6 +10,7 @@ from scout.routing import (
     make_batches,
     route_after_assess,
     route_after_collect,
+    route_after_frame,
     route_after_plan,
     route_after_validate,
     should_broaden,
@@ -151,9 +152,34 @@ def test_valid_brief_is_rendered():
 
 
 def test_invalid_brief_gets_one_repair_round_then_renders():
-    assert (
-        route_after_validate({"policy": POLICY, "brief_valid": False, "brief_attempts": 1}) == "write_brief"
-    )
-    assert (
-        route_after_validate({"policy": POLICY, "brief_valid": False, "brief_attempts": 2}) == "render_brief"
-    )
+    draft = {"summary": "s", "insights": [], "job_title": "t", "outlook_reason": "r"}
+    state = {"policy": POLICY, "brief_valid": False, "brief_draft": draft}
+    assert route_after_validate({**state, "brief_attempts": 1}) == "write_brief"
+    assert route_after_validate({**state, "brief_attempts": 2}) == "render_brief"
+
+
+def test_no_draft_at_all_renders_the_template_without_asking_again():
+    state = {"policy": POLICY, "brief_valid": False, "brief_draft": None, "brief_attempts": 1}
+    assert route_after_validate(state) == "render_brief"
+
+
+def test_the_llm_writes_only_when_there_is_evidence():
+    def frame(status):
+        outlook = {
+            "label": "Favourable",
+            "confidence": "low",
+            "postings": 0,
+            "values": {},
+            "steps": [],
+            "reason": "r.",
+        }
+        return {
+            "brief_frame": {
+                "evidence_status": status, "banner": None, "facts": [], "outlook": outlook, "general": {},
+                "title_options": ["Data Analyst"], "lead_skills": [], "skills_note": "", "summary": "s.",
+            }
+        }  # fmt: skip
+
+    assert route_after_frame(frame("none")) == "render_brief"
+    assert route_after_frame(frame("thin")) == "write_brief"
+    assert route_after_frame(frame("sufficient")) == "write_brief"

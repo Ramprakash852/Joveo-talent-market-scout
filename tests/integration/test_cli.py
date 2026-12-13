@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 import scout.cli as cli
 from scout import graph as graph_module
+from scout.models import Brief
 from tests.fakes import assessment, clear_bundle, default_planner, fake_bundle, fake_model, question
 
 runner = CliRunner()
@@ -26,11 +27,15 @@ def _thread_id(output: str) -> str:
     return re.search(r"thread ([0-9a-f]{12})", output).group(1)
 
 
-def test_run_executes_the_skeleton_end_to_end(use_settings):
+def test_run_executes_end_to_end_and_saves_the_brief(use_settings):
     result = runner.invoke(cli.app, ["run", "Data Analyst, Bangalore", "--yes"])
     assert result.exit_code == 0, result.output
     assert "render_brief" in result.output
-    assert "walking skeleton" in result.output
+    assert "Talent market brief: Data Analyst in Bangalore, India" in result.output
+    folder = use_settings.runs_dir / _thread_id(result.output)
+    brief = Brief.model_validate_json((folder / "brief.json").read_text(encoding="utf-8"))
+    assert brief.request.role == "Data Analyst" and brief.evidence_status == "none"  # the fake finds nothing
+    assert (folder / "brief.md").read_text(encoding="utf-8").startswith("# Talent market brief")
 
 
 def test_request_with_markup_characters_is_printed_safely(use_settings):
@@ -202,7 +207,8 @@ def test_plan_review_only_enter_or_yes_approves(use_settings):
     output = " ".join(result.output.split())
     assert result.exit_code == 0, result.output
     assert "Press Enter to search with this plan, or type e to edit it" in output
-    assert output.count("approved by the user") == 1
+    progress = output.split("Talent market brief:")[0]  # the brief's run notes repeat the note
+    assert progress.count("approved by the user") == 1
 
 
 def test_editing_the_place_asks_for_its_scope(use_settings):

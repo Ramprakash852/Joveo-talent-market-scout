@@ -26,6 +26,9 @@ from langgraph.graph.message import add_messages
 from scout.config import Settings
 from scout.llm import LLMBundle
 from scout.models import (
+    Brief,
+    BriefDraft,
+    BriefFrame,
     Funnel,
     HiringRequest,
     MarketStats,
@@ -74,11 +77,16 @@ class ScoutState(TypedDict, total=False):
     batch_models: Annotated[list[str], operator.add]  # which model read each batch (D68)
     market: MarketStats  # every number the brief may use (aggregate_market, Python)
 
-    # --- Brief (Phases 11-12) ---
-    brief_attempts: int
+    # --- Brief (Phase 11) ---
+    brief_frame: BriefFrame  # what Python decided: facts, confidence, outlook, title options (frame_brief)
+    brief_attempts: int  # LLM drafts asked for (at most policy.max_brief_attempts)
+    brief_draft: BriefDraft | None  # the LLM's latest draft (None: no usable answer)
+    brief_writer: str | None  # the model that wrote it
+    brief_failure: str | None  # why there is no LLM draft (every brief model down or invalid)
     brief_valid: bool
-    validation_errors: list[str]
-    brief_source: Literal["llm", "template", "skeleton"]
+    validation_errors: list[str]  # Python's checks on the draft; shown to the LLM on its retry
+    brief: Brief  # the final brief (brief.json)
+    brief_source: Literal["llm", "template"]  # whose words: the LLM's, or Python's templates
     brief_markdown: str
 
 

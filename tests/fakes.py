@@ -138,8 +138,11 @@ def default_planner(reply: AIMessage | None = None) -> ToolFakeChatModel:
     )
 
 
-def fake_bundle(reason_model: Any, plan_model: Any = None, extract_model: Any = None) -> Any:
-    """An LLMBundle with scripted intake, planning and posting reading; the brief role fails loudly."""
+def fake_bundle(
+    reason_model: Any, plan_model: Any = None, extract_model: Any = None, brief_model: Any = None
+) -> Any:
+    """An LLMBundle with scripted intake, planning and posting reading. The brief role is down
+    unless a model is given, so the brief's words come from Python's templates."""
     from scout.llm import LLMBundle, ModelChain
 
     return LLMBundle(
@@ -148,7 +151,7 @@ def fake_bundle(reason_model: Any, plan_model: Any = None, extract_model: Any = 
         extract=ModelChain(
             "extract", (extract_model or reading_model(),), stop_on_rate_limit=True
         ),  # as built
-        brief=ModelChain("brief", (failing_model(),)),
+        brief=ModelChain("brief", (brief_model or failing_model(),)),
     )
 
 
