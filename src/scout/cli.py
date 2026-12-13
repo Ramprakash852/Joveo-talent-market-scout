@@ -35,7 +35,7 @@ from scout.errors import ScoutError, ThreadNotFoundError
 from scout.graph import build_graph, mermaid, open_checkpointer
 from scout.llm import build_llms, enable_llm_cache, model_name, ping
 from scout.log import configure_logging, scrub
-from scout.models import HiringRequest, RequestOverrides, SearchPlan
+from scout.models import HiringRequest, MarketStats, RequestOverrides, SearchPlan
 from scout.sources import OfflineSource, make_job_source
 from scout.sources.adzuna import CallCounter
 from scout.state import ScoutContext, initial_state
@@ -195,8 +195,35 @@ def _describe(update: Any) -> None:
         )
     for error in update.get("fetch_errors") or []:
         console.print(Text(f"    search problem: {error}", style="yellow"))
+    if update.get("unread_ids"):
+        unread = len(update["unread_ids"])
+        console.print(
+            Text(f"    could not read {unread} postings (no valid answer); the run goes on", style="yellow")
+        )
+    market = update.get("market")
+    if isinstance(market, MarketStats):
+        _describe_market(market)
     for assumption in update.get("assumptions") or []:
         console.print(Text(f"    assumption: {assumption}", style="dim"))
+
+
+def _describe_market(market: MarketStats) -> None:
+    lines = [
+        f"Read {market.read} of {market.distinct} postings: {market.same_job} the same job, "
+        f"{market.evidence} at the requested level",
+        f"Skills named in {market.skills_named_in} of {market.evidence}: "
+        + (", ".join(f"{s.name} ({s.postings})" for s in market.skills[:6]) or "none"),
+    ]
+    band = market.salary
+    if band:
+        lines.append(
+            f"Salary from {band.disclosed} employer-disclosed figures: {band.low:,.0f} - {band.high:,.0f} "
+            f"{band.currency} ({band.basis}), median {band.median:,.0f}, confidence {band.confidence}"
+        )
+    else:
+        lines.append(f"Salary: {market.salary_disclosed} employer-disclosed figures, too few for a band")
+    for line in lines:
+        console.print(Text(f"    {line}", style="cyan"))
 
 
 def _titles_text(plan: SearchPlan) -> str:

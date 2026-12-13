@@ -322,6 +322,105 @@ class SearchAttempt(_Model):
     relevant_after: int = 0  # the "enough?" count after this attempt, e.g. 12 -> 21 -> 25
 
 
+# --- Reading the postings (Phase 9) ---------------------------------------------------------
+# The LLM answers questions about the TEXT of each posting (PostingReading); Python computes
+# every number from those answers (MarketStats). "The LLM reads and judges; Python counts."
+ReadSeniority = Literal["entry", "mid", "senior", "lead", "unknown"]
+ReadWorkMode = Literal["onsite", "hybrid", "remote", "unknown"]
+
+
+class PostingReading(_Model):
+    """What the LLM read in one posting's title and snippet."""
+
+    id: str = Field(description="The posting id, copied exactly from the <posting> tag.")
+    same_job: bool = Field(
+        description="True if this is the requested role (the same daily work), at any seniority level."
+    )
+    seniority: ReadSeniority = Field(
+        description="The level the title or text states; unknown if neither does."
+    )
+    skills: list[str] = Field(
+        default_factory=list,
+        description="Up to 8 skills, tools or methods literally named in the title or text, short names. "
+        "Never guess.",
+    )
+    work_mode: ReadWorkMode = Field(default="unknown", description="Only if the text states it.")
+    min_years: int | None = Field(
+        default=None, ge=0, le=40, description="Minimum years of experience, if stated."
+    )
+
+    @field_validator("skills")
+    @classmethod
+    def _clean_skills(cls, skills: list[str]) -> list[str]:
+        """Lenient: a 9th skill or a long phrase is trimmed, not a reason to reject the batch."""
+        return [s.strip() for s in skills if s.strip() and len(s.strip()) <= 40][:8]
+
+
+class BatchReading(_Model):
+    """The LLM's answer for one batch: one reading per posting, in any order."""
+
+    readings: list[PostingReading]
+
+
+class Count(_Model):
+    """How many evidence postings share something (a title, a skill, an employer), with their ids."""
+
+    name: str
+    postings: int
+    share: float  # of the evidence set, 0-1
+    ids: list[str]
+
+
+class TitleYield(_Model):
+    """What one searched title brought in: did the variant find the same job, or noise?"""
+
+    title: str
+    found: int  # distinct postings first found by this title
+    same_job: int
+
+
+class SalaryBand(_Model):
+    """A band from employer-disclosed salaries only (D12, D56); never Adzuna's estimates."""
+
+    currency: str
+    disclosed: int  # salaries used
+    excluded: int  # dropped by the magnitude check (probably not annual)
+    low: float
+    median: float
+    high: float
+    basis: Literal["p25-p75", "min-max"]
+    confidence: Literal["low", "medium", "high"]
+    ids: list[str]
+
+
+class MarketStats(_Model):
+    """Every number the brief may use, computed in Python with the posting ids behind it."""
+
+    distinct: int = 0  # distinct postings collected (reposts excluded)
+    read: int = 0  # read by the LLM
+    not_read: int = 0  # their batch never got a valid answer
+    same_job: int = 0
+    evidence: int = 0  # the same job AND a fitting level: the set every figure below is about
+    evidence_ids: list[str] = Field(default_factory=list)
+    by_title: list[TitleYield] = Field(default_factory=list)
+    titles: list[Count] = Field(default_factory=list)  # most common titles in the evidence set
+    skills: list[Count] = Field(
+        default_factory=list
+    )  # top skills named in the postings (user: evidence only)
+    skills_named_in: int = 0  # evidence postings naming at least one skill (coverage)
+    skills_dropped: int = 0  # skills the LLM gave that are not in the posting's text
+    salary: SalaryBand | None = None
+    salary_disclosed: int = 0  # evidence postings with an employer-disclosed salary
+    salary_estimates_ignored: int = 0  # evidence postings with only an Adzuna estimate
+    employers: int = 0
+    top_employer: Count | None = None
+    newest_posting: datetime | None = None  # ages below count back from this, not from today
+    median_age_days: float | None = None
+    share_last_7_days: float | None = None
+    seniority_mix: dict[str, int] = Field(default_factory=dict)
+    work_mode_mix: dict[str, int] = Field(default_factory=dict)
+
+
 # Every model that can appear inside graph state (checkpoint serializer allow-list).
 STATE_MODELS: tuple[type[BaseModel], ...] = (
     RequestOverrides,
@@ -335,4 +434,9 @@ STATE_MODELS: tuple[type[BaseModel], ...] = (
     Funnel,
     SearchAttempt,
     QueryResult,
+    PostingReading,
+    MarketStats,
+    Count,
+    TitleYield,
+    SalaryBand,
 )

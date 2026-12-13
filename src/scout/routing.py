@@ -15,7 +15,7 @@ from langgraph.graph import END
 from langgraph.types import Send
 
 from scout.broadening import can_widen
-from scout.models import Posting, RunPolicy, SearchPlan
+from scout.models import HiringRequest, Posting, RunPolicy, SearchPlan
 from scout.state import ScoutState
 
 
@@ -75,7 +75,12 @@ def route_after_collect(state: ScoutState) -> str | list[Send]:
     batches = make_batches(distinct, _policy(state).batch_size)  # reposts are never analysed (D58)
     if not batches:
         return "aggregate_market"  # zero postings: nothing to analyse, the brief explains why
-    return [Send("analyse_batch", {"batch_id": i, "postings": batch}) for i, batch in enumerate(batches)]
+    # A Send task sees only its payload, so it carries the request it is read against (as JSON).
+    request = HiringRequest.model_validate(state["request"]).model_dump(mode="json")
+    return [
+        Send("analyse_batch", {"batch_id": i, "postings": batch, "request": request})
+        for i, batch in enumerate(batches)
+    ]
 
 
 def route_after_validate(state: ScoutState) -> Literal["write_brief", "render_brief"]:

@@ -98,6 +98,7 @@ def test_reposts_are_never_analysed():
         "funnel": Funnel(relevant_prescreen=40),
         "broaden_count": 0,
         "postings": postings,
+        "request": REQUEST,
     }
     [send] = route_after_collect(state)
     assert [p["id"] for p in send.arg["postings"]] == ["a"]
@@ -124,9 +125,15 @@ def test_no_postings_skip_straight_to_aggregate():
 
 
 def test_enough_postings_fan_out_one_send_per_batch_in_stable_order():
-    state = {"policy": POLICY, "funnel": Funnel(relevant_prescreen=45), "postings": _postings(45)}
+    state = {
+        "policy": POLICY,
+        "funnel": Funnel(relevant_prescreen=45),
+        "postings": _postings(45),
+        "request": REQUEST,
+    }
     sends = route_after_collect(state)
     assert [type(s) for s in sends] == [Send, Send, Send]
+    assert all(s.arg["request"] == REQUEST.model_dump(mode="json") for s in sends)  # plain JSON payload
     assert [s.arg["batch_id"] for s in sends] == [0, 1, 2]
     assert [len(s.arg["postings"]) for s in sends] == [20, 20, 5]
     first_ids = [p["id"] for p in sends[0].arg["postings"]]

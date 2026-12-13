@@ -66,6 +66,26 @@ def test_outage_everywhere_raises_without_a_repair_round():
     assert [m.calls for m in models] == [1, 1]
 
 
+def test_a_structured_answer_must_also_pass_the_check():
+    """e.g. 'one reading per posting id I sent': a failed check is bad output, so the model sees
+    its rejected answer and the reason in one repair round."""
+    model = fake_model(tool_reply("Answer", {"value": 41}), tool_reply("Answer", {"value": 42}))
+
+    def even(answer: Answer) -> None:
+        if answer.value % 2:
+            raise ValueError("the value must be even")
+
+    assert ModelChain("test", (model,)).invoke_structured(QUESTION, Answer, check=even).value == 42
+    repair_prompt = model.prompts[1][-1].content
+    assert "the value must be even" in repair_prompt and '"value":41' in repair_prompt
+
+
+def test_a_check_that_keeps_failing_is_an_output_error():
+    model = fake_model(tool_reply("Answer", {"value": 1}), tool_reply("Answer", {"value": 3}))
+    with pytest.raises(LLMOutputError):
+        ModelChain("test", (model,)).invoke_structured(QUESTION, Answer, check=lambda a: int("odd"))
+
+
 def test_tool_calls_are_required_when_tools_are_bound():
     no_call = fake_model(AIMessage(content="I would search for it."), tool_reply("search_jobs", {"q": "x"}))
     message = ModelChain("test", (no_call,)).invoke_tools(QUESTION, tools=[])
@@ -123,7 +143,7 @@ def test_each_role_gets_its_documented_models_and_settings():
     assert bundle.extract.models[0].reasoning_effort == "minimal"
     assert bundle.brief.models[0].reasoning_effort == "low"  # gemini-3.8-flash rejects "minimal"
     assert (reason_gemini.max_retries, reason_groq.max_retries) == (2, 1)
-    assert bundle.extract.models[1].max_tokens == 2048
+    assert bundle.extract.models[1].max_tokens == 4096  # a 20-posting batch answer
 
 
 def test_missing_groq_key_leaves_gemini_only():

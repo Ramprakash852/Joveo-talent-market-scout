@@ -1,0 +1,181 @@
+"""Phase 9: the market numbers, computed in Python from postings and the LLM's readings."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from scout.analysis.market import (
+    fits_level,
+    grounded_skills,
+    is_grounded,
+    market_stats,
+    salary_band,
+    skill_key,
+)
+from scout.models import HiringRequest, Posting, PostingReading, RunPolicy
+
+POLICY = RunPolicy(min_disclosed_salaries=3)
+REQUEST = HiringRequest(role="Data Analyst", location="Bangalore", country_code="in", currency="INR")
+NOW = datetime(2026, 12, 12, tzinfo=UTC)
+
+
+def posting(i, title="Data Analyst", text="", **extra):
+    return Posting(
+        id=f"p{i}", title=title, company=extra.pop("company", f"Co {i}"), description=text, **extra
+    )
+
+
+def reading(i, same_job=True, seniority="unknown", skills=(), work_mode="unknown"):
+    return PostingReading(
+        id=f"p{i}", same_job=same_job, seniority=seniority, skills=list(skills), work_mode=work_mode
+    )
+
+
+# --- Skills are counted only when written in the posting -------------------------------------
+@pytest.mark.parametrize(
+    ("skill", "text", "grounded"),
+    [
+        ("Power BI", "Dashboards in PowerBI and SQL", True),  # spacing does not matter
+        ("SQL", "Strong sql skills", True),
+        ("Excel", "Advanced MS Excel", True),
+        ("Microsoft Excel", "Advanced Excel", True),  # an alias of a word in the text
+        ("Tableau", "Dashboards in Power BI", False),  # a typical skill the ad does not name
+        ("R", "Experience with R and Python", True),
+        ("R", "Strong reporting and research", False),  # a short name must be a whole word
+        ("C++", "Modern C++ and Rust", True),
+        ("C", "Modern C++ and Rust", False),
+        ("Go", "Go and Kubernetes", True),
+        ("Go", "Good communication", False),
+        ("BI", "Reporting and BI tools", True),  # a short name with a long alias
+        ("BI", "Business intelligence dashboards", True),
+        ("BI", "Bilingual analyst", False),
+        ("Business Intelligence", "BI dashboards", True),
+    ],
+)
+def test_a_skill_counts_only_when_the_posting_names_it(skill, text, grounded):
+    assert is_grounded(skill, posting(1, text=text)) is grounded
+
+
+def test_grounding_reports_what_it_drops():
+    kept, dropped = grounded_skills(
+        reading(1, skills=["SQL", "Tableau", "Python"]), posting(1, text="SQL and Python")
+    )
+    assert (kept, dropped) == (["SQL", "Python"], 1)
+
+
+def test_skill_spellings_share_one_key():
+    assert skill_key("Power BI") == skill_key("powerbi") == skill_key("Microsoft Power BI")
+    assert skill_key("MS Excel") == skill_key("Excel")
+    assert skill_key("BI") == skill_key("Business Intelligence")  # measured as two separate counts
+
+
+# --- Levels -------------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("requested", "read", "fits"),
+    [
+        ("any", "senior", True),
+        ("senior", "senior", True),
+        ("senior", "unknown", True),
+        ("senior", "entry", False),
+        ("entry", "mid", False),
+        ("lead", "lead", True),
+    ],
+)
+def test_a_level_fits_the_request(requested, read, fits):
+    assert fits_level(requested, read) is fits
+
+
+# --- Salary band: employer-disclosed only -------------------------------------------------------
+def paid(i, low, high=None, predicted=False):
+    return posting(i, salary_min=low, salary_max=high, salary_is_predicted=predicted)
+
+
+def test_no_band_below_three_disclosed_salaries():
+    assert salary_band([paid(1, 600_000), paid(2, 900_000)], "INR", POLICY) is None
+
+
+def test_three_to_nine_give_the_median_with_the_lowest_and_highest():
+    band = salary_band(
+        [paid(1, 600_000), paid(2, 700_000, 1_500_000), paid(3, 1_900_000, 2_000_000)], "INR", POLICY
+    )
+    assert (band.low, band.median, band.high, band.basis, band.confidence) == (
+        600_000, 1_100_000, 1_950_000, "min-max", "low"
+    )  # fmt: skip
+    assert (band.currency, band.disclosed, band.ids) == ("INR", 3, ["p1", "p2", "p3"])
+
+
+def test_ten_or_more_give_the_middle_half():
+    band = salary_band([paid(i, 1_000_000 + 100_000 * i) for i in range(12)], "INR", POLICY)
+    assert band.basis == "p25-p75" and band.confidence == "medium" and band.excluded == 0
+    assert (band.low, band.median, band.high) == (1_275_000, 1_550_000, 1_825_000)
+
+
+def test_estimates_are_never_used_and_a_lone_bound_is_its_own_midpoint():
+    postings = [
+        paid(1, 600_000),
+        paid(2, None, 800_000),
+        paid(3, 1_000_000),
+        paid(4, 9_000_000, predicted=True),
+    ]
+    band = salary_band(postings, "INR", POLICY)
+    assert band.ids == ["p1", "p2", "p3"] and band.high == 1_000_000
+
+
+def test_a_figure_that_looks_monthly_is_left_out_and_counted():
+    band = salary_band(
+        [paid(1, 1_200_000), paid(2, 1_500_000), paid(3, 1_800_000), paid(4, 60_000)], "INR", POLICY
+    )
+    assert band.ids == ["p1", "p2", "p3"] and band.excluded == 1
+
+
+# --- The whole picture --------------------------------------------------------------------------
+def test_market_stats_counts_only_the_evidence_set():
+    request = REQUEST.model_copy(update={"seniority": "senior"})
+    postings_ = [
+        posting(1, "Senior Data Analyst", "SQL and Python", matched_query="Data Analyst", created=NOW),
+        posting(
+            2, "Sr. Data Analyst", "Power BI", matched_query="Data Analyst", created=NOW - timedelta(days=3)
+        ),
+        posting(3, "Data Analyst", "SQL", matched_query="Data Analyst", created=NOW - timedelta(days=10)),
+        posting(
+            4, "Junior Data Analyst", "Excel", matched_query="Data Analyst", created=NOW
+        ),  # another level
+        posting(5, "Reporting Analyst", "Accounts payable", matched_query="Reporting Analyst"),  # another job
+        posting(6, "Data Analyst", "unread", matched_query="Data Analyst"),  # its batch failed
+        posting(7, "Data Analyst", "SQL", repost_of="p3"),  # a repost: never counted
+    ]
+    readings = [
+        reading(1, seniority="senior", skills=["SQL", "Python", "Tableau"], work_mode="hybrid"),
+        reading(2, seniority="senior", skills=["Power BI"]),
+        reading(3, skills=["sql"]),
+        reading(4, seniority="entry", skills=["Excel"]),
+        reading(5, same_job=False),
+    ]
+    stats = market_stats(request, POLICY, postings_, readings, ["p6"], ["Data Analyst", "Reporting Analyst"])
+    assert (stats.distinct, stats.read, stats.not_read, stats.same_job, stats.evidence) == (6, 5, 1, 4, 3)
+    assert stats.evidence_ids == ["p1", "p2", "p3"]
+    assert [(t.title, t.found, t.same_job) for t in stats.by_title] == [
+        ("Data Analyst", 5, 4), ("Reporting Analyst", 1, 0)
+    ]  # fmt: skip
+    assert [(s.name, s.postings) for s in stats.skills] == [("SQL", 2), ("Power BI", 1), ("Python", 1)]
+    assert stats.skills[0].ids == ["p1", "p3"] and round(stats.skills[0].share, 2) == 0.67
+    assert (stats.skills_named_in, stats.skills_dropped) == (3, 1)  # Tableau is not in the text
+    assert [(t.name, t.postings) for t in stats.titles][0] == ("Senior Data Analyst", 2)  # Sr. = Senior
+    assert stats.seniority_mix == {"senior": 2, "unknown": 1, "entry": 1}
+    assert stats.work_mode_mix == {"hybrid": 1, "unknown": 2}
+    assert (stats.employers, stats.top_employer.postings) == (3, 1)
+    assert (stats.newest_posting, stats.median_age_days, stats.share_last_7_days) == (NOW, 3.0, 2 / 3)
+
+
+def test_nothing_read_gives_empty_numbers_not_errors():
+    stats = market_stats(REQUEST, POLICY, [posting(1)], [], ["p1"], ["Data Analyst"])
+    assert (stats.read, stats.not_read, stats.evidence, stats.salary, stats.median_age_days) == (
+        0,
+        1,
+        0,
+        None,
+        None,
+    )
+    assert stats.skills == [] and stats.top_employer is None

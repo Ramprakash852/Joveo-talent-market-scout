@@ -28,7 +28,9 @@ from scout.llm import LLMBundle
 from scout.models import (
     Funnel,
     HiringRequest,
+    MarketStats,
     Posting,
+    PostingReading,
     QAPair,
     Question,
     RequestOverrides,
@@ -67,6 +69,9 @@ class ScoutState(TypedDict, total=False):
 
     # --- Analysis (Phases 9-10) ---
     analysed_batches: Annotated[list[int], operator.add]  # batch ids finished by the Send fan-out
+    readings: Annotated[list[PostingReading], operator.add]  # what the LLM read, one per posting
+    unread_ids: Annotated[list[str], operator.add]  # postings whose batch never got a valid answer
+    market: MarketStats  # every number the brief may use (aggregate_market, Python)
 
     # --- Brief (Phases 11-12) ---
     brief_attempts: int

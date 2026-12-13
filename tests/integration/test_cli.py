@@ -257,3 +257,16 @@ def test_each_search_and_each_broadening_step_is_shown(use_settings):
     assert "Only 0 postings matched the job titles (need 30): searched the last 60 days" in text
     assert "searched all of India (its region is not known)" in text
     assert "India (country), last 60 days" in text
+
+
+def test_the_analysis_is_summarised(use_settings, monkeypatch):
+    from scout.models import Posting
+    from tests.fakes import FakeSource
+
+    ads = [Posting(id=f"p{i}", title="Data Analyst", company=f"Co {i}", description="SQL") for i in range(35)]
+    monkeypatch.setattr(cli, "make_job_source", lambda _settings: FakeSource(ads))
+    result = runner.invoke(cli.app, ["run", "Data Analyst, Bangalore", "--yes"])
+    assert result.exit_code == 0, result.output
+    text = " ".join(result.output.split())
+    assert "Read 35 of 35 postings: 35 the same job, 35 at the requested level" in text
+    assert "Salary: 0 employer-disclosed figures, too few for a band" in text

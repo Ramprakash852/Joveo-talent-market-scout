@@ -4,9 +4,9 @@ A human-in-the-loop AI agent, built with **LangGraph** and **LangChain**, that t
 ("Data Analyst, Bangalore") into a short, evidence-backed talent market brief: how many jobs are open,
 what they pay, which skills employers ask for, and how hard the role will be to hire.
 
-> **Status: Phase 8 of 15.** Intake, the clarification pause, search planning, the plan-review pause, the
-> job search (live Adzuna API or offline recordings), repost removal and search broadening are real;
-> analysis and the brief are still stubs (a *walking skeleton*: every node and routing
+> **Status: Phase 9 of 15.** Intake, the clarification pause, search planning, the plan-review pause, the
+> job search (live Adzuna API or offline recordings), repost removal, search broadening and the
+> analysis of each posting are real; the brief is still a stub (a *walking skeleton*: every node and routing
 > decision exists and is filled in phase by phase). See [docs/DECISIONS.md](docs/DECISIONS.md) for the
 > design decisions and trade-offs.
 
@@ -75,6 +75,12 @@ counts once. If fewer than 30 distinct postings match the job titles, the agent 
 most twice: first further back (60 days, same place), then a wider place (a city's region, read from
 the postings found, or the whole country). Every step is shown and written to the run notes, e.g.
 *Only 4 postings matched the job titles (need 30): widened the area from Austin to Texas*.
+
+**Reading the postings.** An LLM reads every distinct posting, 20 per call, and answers a few
+questions about its text: is it the requested job (at any level)? which level? which skills does
+it name? Python then computes every number from those answers: how many postings are the same job,
+the most common titles, the skills (only those actually written in the ads, with how many ads name
+any), a salary band from employer-disclosed salaries only, and demand signals for the outlook.
 
 **Job data.** `JOBS_SOURCE=adzuna` searches the live Adzuna API: up to 50 postings per page, newest
 first, until the plan's target is reached, with at most 8 calls per run (`ADZUNA_MAX_CALLS_PER_RUN`) and

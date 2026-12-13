@@ -1,0 +1,229 @@
+"""The market numbers, computed in Python from the postings and the LLM's readings (Phase 9).
+
+Pure functions, no LLM and no I/O: every figure in the brief comes from here, with the ids of
+the postings behind it (the evidence trail, Phase 12). The LLM only answered questions about
+each posting's text (PostingReading); this module decides what counts and how.
+"""
+
+from __future__ import annotations
+
+import re
+import statistics
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Sequence
+
+from scout.analysis.postings import fold
+from scout.analysis.screening import title_key
+from scout.models import (
+    Count,
+    HiringRequest,
+    MarketStats,
+    Posting,
+    PostingReading,
+    RunPolicy,
+    SalaryBand,
+    TitleYield,
+)
+
+TOP_SKILLS = 10
+TOP_TITLES = 5
+# A disclosed salary whose midpoint is under this share of the median is probably monthly or
+# hourly, not annual (every disclosed figure measured so far looked annual: an assumption).
+NOT_ANNUAL_BELOW = 0.25
+# Spellings of the same skill. Small and explicit on purpose: anything not listed is counted
+# under its own (folded) name.
+SKILL_ALIASES = {
+    "msexcel": "excel",
+    "microsoftexcel": "excel",
+    "advancedexcel": "excel",
+    "microsoftpowerbi": "powerbi",
+    "mspowerbi": "powerbi",
+    "js": "javascript",
+    "golang": "go",
+    "k8s": "kubernetes",
+    "postgres": "postgresql",
+    "ml": "machinelearning",
+    "googlecloud": "gcp",
+    "googlecloudplatform": "gcp",
+    "amazonwebservices": "aws",
+    "bi": "businessintelligence",
+    "ai": "artificialintelligence",
+}
+
+
+# --- Skills: grounded in the text, counted once per posting ---------------------------------
+def squash(text: str) -> str:
+    """Folded, with only letters, digits, '+' and '#': 'Power BI' and 'PowerBI' -> 'powerbi'."""
+    return re.sub(r"[^\w+#]|_", "", fold(text))
+
+
+def skill_key(name: str) -> str:
+    key = squash(name)
+    return SKILL_ALIASES.get(key, key)
+
+
+def is_grounded(skill: str, posting: Posting) -> bool:
+    """The skill is written in the posting's title or text. A short name ('R', 'Go') must be a
+    whole word, or it would 'appear' inside almost any text."""
+    text = f"{posting.title} {posting.description}"
+    folded, squashed = fold(text), squash(text)
+
+    def written(name: str) -> bool:
+        if len(name) <= 2:
+            return re.search(rf"(?<![\w+#]){re.escape(name)}(?![\w+#])", folded) is not None
+        return name in squashed
+
+    # Any spelling of the same skill: 'BI' and 'Business Intelligence' ground each other.
+    key = skill_key(skill)
+    spellings = {squash(skill), key} | {alias for alias, target in SKILL_ALIASES.items() if target == key}
+    return any(written(name) for name in spellings if name)
+
+
+def grounded_skills(reading: PostingReading, posting: Posting) -> tuple[list[str], int]:
+    """(skills written in the posting, how many the model gave that are not)."""
+    kept = [s for s in reading.skills if is_grounded(s, posting)]
+    return kept, len(reading.skills) - len(kept)
+
+
+# --- Levels ---------------------------------------------------------------------------------
+def fits_level(requested: str, read: str) -> bool:
+    """Does a posting's level fit the request? Unknown always fits: most titles name no level."""
+    return requested == "any" or read == "unknown" or read == requested
+
+
+# --- Salary ---------------------------------------------------------------------------------
+def _midpoint(posting: Posting) -> float | None:
+    values = [v for v in (posting.salary_min, posting.salary_max) if v]
+    return sum(values) / len(values) if values else None
+
+
+def disclosed(posting: Posting) -> bool:
+    """An employer-disclosed salary: never Adzuna's estimate (D12, D56)."""
+    return not posting.salary_is_predicted and _midpoint(posting) is not None
+
+
+def salary_band(postings: Sequence[Posting], currency: str, policy: RunPolicy) -> SalaryBand | None:
+    """A band from disclosed salaries: the median of midpoints, with p25-p75 when there are
+    10 or more, min-max when 3-9, and no band below policy.min_disclosed_salaries (P6)."""
+    mids = {p.id: m for p in postings if disclosed(p) and (m := _midpoint(p)) is not None}
+    if len(mids) >= 3:  # the magnitude check needs a median to compare with
+        typical = statistics.median(mids.values())
+        kept = {i: m for i, m in mids.items() if m >= NOT_ANNUAL_BELOW * typical}
+    else:
+        kept = mids
+    if len(kept) < policy.min_disclosed_salaries:
+        return None
+    values = sorted(kept.values())
+    n = len(values)
+    if n >= 10:
+        low, median, high = statistics.quantiles(values, n=4, method="inclusive")
+        basis = "p25-p75"
+    else:
+        low, median, high = values[0], statistics.median(values), values[-1]
+        basis = "min-max"
+    return SalaryBand(
+        currency=currency,
+        disclosed=n,
+        excluded=len(mids) - n,
+        low=low,
+        median=median,
+        high=high,
+        basis=basis,
+        confidence="low" if n < 10 else "medium" if n < 30 else "high",
+        ids=sorted(kept),
+    )
+
+
+# --- Counting -------------------------------------------------------------------------------
+def _counts(groups: dict[str, list[str]], names: dict[str, str], total: int, top: int) -> list[Count]:
+    """Most common first (ties by name), each with its share of `total` and the ids behind it."""
+    ranked = sorted(groups.items(), key=lambda item: (-len(item[1]), names[item[0]]))
+    return [
+        Count(name=names[key], postings=len(ids), share=len(ids) / total if total else 0.0, ids=sorted(ids))
+        for key, ids in ranked[:top]
+    ]
+
+
+def _display_names(spellings: dict[str, Counter]) -> dict[str, str]:
+    """The most common spelling of each key (ties by spelling, so the result is stable)."""
+    return {key: min(c, key=lambda s: (-c[s], s)) for key, c in spellings.items()}
+
+
+def market_stats(
+    request: HiringRequest,
+    policy: RunPolicy,
+    postings: Iterable[Posting],
+    readings: Iterable[PostingReading],
+    unread_ids: Iterable[str],
+    searched_titles: Sequence[str],
+) -> MarketStats:
+    """Every number the brief may use. The evidence set is the distinct postings the LLM read as
+    the same job, at a level that fits the request."""
+    distinct = [p for p in postings if p.repost_of is None]
+    read = {r.id: r for r in readings}  # one per posting; the last wins if a batch was re-read
+    by_id = {p.id: p for p in distinct}
+    read_postings = [p for p in distinct if p.id in read]
+    same_job = [p for p in read_postings if read[p.id].same_job]
+    evidence = [p for p in same_job if fits_level(request.seniority, read[p.id].seniority)]
+    n = len(evidence)
+
+    # Which searched title found what (a variant may bring the same job, or only noise).
+    same_job_ids = {p.id for p in same_job}
+    by_title = []
+    for title in searched_titles:
+        found = [p for p in distinct if (p.matched_query or "").casefold() == title.casefold()]
+        by_title.append(
+            TitleYield(title=title, found=len(found), same_job=sum(p.id in same_job_ids for p in found))
+        )
+
+    titles: dict[str, list[str]] = defaultdict(list)
+    title_spellings: dict[str, Counter] = defaultdict(Counter)
+    skills: dict[str, list[str]] = defaultdict(list)
+    skill_spellings: dict[str, Counter] = defaultdict(Counter)
+    named_in, dropped = 0, 0
+    for posting in evidence:
+        key = " ".join(sorted(title_key(posting.title)))
+        titles[key].append(posting.id)
+        title_spellings[key][posting.title] += 1
+        kept, lost = grounded_skills(read[posting.id], posting)
+        dropped += lost
+        named_in += bool(kept)
+        for key, spelling in {skill_key(s): s for s in kept}.items():  # each skill once per posting
+            skills[key].append(posting.id)
+            skill_spellings[key][spelling] += 1
+
+    employers: dict[str, list[str]] = defaultdict(list)
+    employer_names: dict[str, Counter] = defaultdict(Counter)
+    for posting in evidence:
+        if posting.company:
+            employers[fold(posting.company).strip()].append(posting.id)
+            employer_names[fold(posting.company).strip()][posting.company] += 1
+    top_employer = _counts(employers, _display_names(employer_names), n, 1)
+
+    dates = [p.created for p in evidence if p.created]
+    newest = max(dates, default=None)
+    ages = sorted((newest - d).total_seconds() / 86400 for d in dates) if newest else []
+
+    return MarketStats(
+        distinct=len(distinct),
+        read=len(read_postings),
+        not_read=len({i for i in unread_ids if i in by_id} - set(read)),
+        same_job=len(same_job),
+        evidence=n,
+        evidence_ids=sorted(p.id for p in evidence),
+        by_title=by_title,
+        titles=_counts(titles, _display_names(title_spellings), n, TOP_TITLES),
+        skills=_counts(skills, _display_names(skill_spellings), n, TOP_SKILLS),
+        skills_named_in=named_in,
+        skills_dropped=dropped,
+        salary=salary_band(evidence, request.market.currency, policy),
+        salary_disclosed=sum(disclosed(p) for p in evidence),
+        salary_estimates_ignored=sum(p.salary_is_predicted and _midpoint(p) is not None for p in evidence),
+        employers=len(employers),
+        top_employer=top_employer[0] if top_employer else None,
+        newest_posting=newest,
+        median_age_days=round(statistics.median(ages), 1) if ages else None,
+        share_last_7_days=sum(a <= 7 for a in ages) / len(ages) if ages else None,
+        seniority_mix=dict(Counter(read[p.id].seniority for p in same_job)),
+        work_mode_mix=dict(Counter(read[p.id].work_mode for p in evidence)),
+    )

@@ -8,12 +8,15 @@ the schema as a tool and parses the scripted tool call.
 
 from __future__ import annotations
 
+import html
 import itertools
-from collections.abc import Sequence
+import re
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
 
 
 class ToolFakeChatModel(GenericFakeChatModel):
@@ -47,6 +50,36 @@ class FailingChatModel(GenericFakeChatModel):
     def _generate(self, *args: Any, **kwargs: Any) -> Any:
         self.calls += 1
         raise ConnectionError("simulated provider outage")
+
+
+class ReadingFakeChatModel(GenericFakeChatModel):
+    """The posting reader: answers each batch with one reading per <posting id> in the prompt.
+
+    Every posting is read as the same job with nothing stated, unless `judge(id, text)`
+    returns fields to change. `calls` counts the batches it answered.
+    """
+
+    judge: Any = None
+    calls: int = 0
+
+    def bind_tools(self, tools: Sequence[Any], *, tool_choice: Any = None, **kwargs: Any) -> Any:
+        return self
+
+    def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
+        self.calls += 1
+        readings = []
+        for raw_id, text in re.findall(
+            r'<posting id="([^"]*)">\n(.*?)</posting>', messages[-1].content, re.S
+        ):
+            reading = {"id": html.unescape(raw_id), "same_job": True, "seniority": "unknown", "skills": []}
+            reading.update((self.judge(reading["id"], html.unescape(text)) if self.judge else None) or {})
+            readings.append(reading)
+        message = tool_reply("BatchReading", {"readings": readings}, "read")
+        return ChatResult(generations=[ChatGeneration(message=message)])
+
+
+def reading_model(judge: Callable[[str, str], dict | None] | None = None) -> ReadingFakeChatModel:
+    return ReadingFakeChatModel(messages=iter([]), judge=judge, disable_streaming=True, cache=False)
 
 
 def fake_model(*replies: AIMessage) -> ToolFakeChatModel:
@@ -105,14 +138,14 @@ def default_planner(reply: AIMessage | None = None) -> ToolFakeChatModel:
     )
 
 
-def fake_bundle(reason_model: Any, plan_model: Any = None) -> Any:
-    """An LLMBundle with scripted intake and planning; analysis and brief roles fail loudly if used."""
+def fake_bundle(reason_model: Any, plan_model: Any = None, extract_model: Any = None) -> Any:
+    """An LLMBundle with scripted intake, planning and posting reading; the brief role fails loudly."""
     from scout.llm import LLMBundle, ModelChain
 
     return LLMBundle(
         reason=ModelChain("reason", (reason_model,)),
         plan=ModelChain("plan", (plan_model or default_planner(),)),
-        extract=ModelChain("extract", (failing_model(),)),
+        extract=ModelChain("extract", (extract_model or reading_model(),)),
         brief=ModelChain("brief", (failing_model(),)),
     )
 

@@ -112,6 +112,23 @@ def _tool_calls_checked(check: Callable[[AIMessage], None] | None) -> Callable[[
     return run
 
 
+def _structured_checked(check: Callable[[Any], None] | None) -> Callable[[BaseModel], BaseModel]:
+    """A parsed answer must also pass `check` (e.g. "exactly the ids I sent"). A failure is bad
+    output, so the model gets the usual one repair round and is shown its rejected answer."""
+
+    def run(parsed: BaseModel) -> BaseModel:
+        if check is not None:
+            try:
+                check(parsed)
+            except ValueError as exc:
+                raise OutputParserException(
+                    f"the answer was not valid: {exc}", llm_output=parsed.model_dump_json()
+                ) from exc
+        return parsed
+
+    return run
+
+
 def structured_runnable(model: BaseChatModel, schema: type[BaseModel]) -> Runnable:
     """Bind a schema the way each provider supports best (verified per provider)."""
     if isinstance(model, ChatGroq):
@@ -193,9 +210,16 @@ class ModelChain:
         error_type = LLMOutputError if second.bad_output else LLMUnavailableError
         raise error_type(f"{self.role}: no valid answer after a repair round ({second})") from second
 
-    def invoke_structured(self, messages: Sequence[BaseMessage], schema: type[SchemaT]) -> SchemaT:
-        """Return a validated `schema` instance (fallbacks + one repair round)."""
-        return self._call(lambda m: structured_runnable(m, schema), messages)
+    def invoke_structured(
+        self,
+        messages: Sequence[BaseMessage],
+        schema: type[SchemaT],
+        *,
+        check: Callable[[SchemaT], None] | None = None,
+    ) -> SchemaT:
+        """Return a validated `schema` instance that passes `check` (fallbacks + one repair round)."""
+        checked = RunnableLambda(_structured_checked(check))
+        return self._call(lambda m: structured_runnable(m, schema) | checked, messages)
 
     def invoke_tools(
         self,
@@ -276,7 +300,8 @@ def build_llms(settings: Settings) -> LLMBundle:
     return LLMBundle(
         reason=chain("reason", reasoning_gemini, reasoning_groq),
         plan=chain("plan", reasoning_gemini, reasoning_groq),  # same models; its own role in logs and tests
-        extract=chain("extract", gemini(fast, "minimal"), groq_model(settings.groq_extract_model, 2048)),
+        # 4096: one answer covers a batch of 20 postings (Phase 9), plus the model's reasoning.
+        extract=chain("extract", gemini(fast, "minimal"), groq_model(settings.groq_extract_model, 4096)),
         brief=chain(
             "brief",
             gemini(brief, "low"),  # gemini-3.8-flash rejects "minimal"
