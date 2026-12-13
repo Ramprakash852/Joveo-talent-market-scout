@@ -8,6 +8,7 @@ import pytest
 
 from scout.analysis.framing import frame_brief
 from scout.models import (
+    AuditResult,
     BriefDraft,
     Funnel,
     InsightDraft,
@@ -20,6 +21,7 @@ from tests.unit.test_framing import POLICY, REQUEST, attempt, stats
 
 FRAME = frame_brief(REQUEST, POLICY, stats(), None, [attempt()])
 NOW = datetime(2026, 12, 13, tzinfo=UTC)
+CLEAN = AuditResult(checked=0, problems=[])
 
 
 def draft(**changes) -> BriefDraft:
@@ -123,7 +125,7 @@ def notes() -> RunNotes:
 def brief(the_draft=None, market=None):
     return compose(
         request=REQUEST, frame=FRAME, draft=the_draft or draft(), written_by="gemini-test",
-        market=market or stats(), notes=notes(), generated_at=NOW,
+        market=market or stats(), notes=notes(), generated_at=NOW, postings={}, audit=CLEAN,
     )  # fmt: skip
 
 
@@ -178,7 +180,51 @@ def test_thin_evidence_shows_the_banner_first():
     thin = frame_brief(REQUEST, POLICY, stats(evidence=12), None, [attempt(relevant=14)])
     result = compose(
         request=REQUEST, frame=thin, draft=template_draft(thin), written_by="template",
-        market=stats(evidence=12), notes=notes(), generated_at=NOW,
+        market=stats(evidence=12), notes=notes(), generated_at=NOW, postings={}, audit=CLEAN,
     )  # fmt: skip
     text = to_markdown(result)
     assert text.index("> **Insufficient evidence") < text.index("## Summary")
+
+
+# --- Phase 12: rules learned from the live eval (docs/evals/brief.md) -------------------------
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "Many employers hire, so candidates have options. {evidence} postings in all.",
+        "Applicants are scarce here. {evidence} postings in all.",
+        "The talent pool is deep. {evidence} postings in all.",
+    ],
+)
+def test_words_about_candidates_are_rejected(summary):
+    problems = check_draft(draft(summary=summary), FRAME)
+    assert any("talks about candidates" in p for p in problems), problems
+
+
+def test_the_outlook_reason_may_name_the_rules_own_seniority_assumption():
+    senior = frame_brief(
+        REQUEST.model_copy(update={"seniority": "senior"}), POLICY, stats(), None, [attempt()]
+    )
+    reason = "{employers_30d} employers hire, and this is a {level} hire, where candidates are scarcer."
+    assert check_draft(draft(outlook_reason=reason, job_title="Senior Data Analyst"), senior) == []
+    assert any("talks about candidates" in p for p in check_draft(draft(outlook_reason=reason), FRAME))
+
+
+def test_a_widened_search_requires_the_local_fact_and_gets_a_python_banner():
+    local = stats(evidence=20, employers=18, evidence_ids=[f"p{i}" for i in range(20)])
+    wide = [attempt(), attempt(days=60, n=1), attempt(where="Karnataka", scope="region", n=2)]
+    frame = frame_brief(REQUEST, POLICY, stats(), local, wide)
+    assert frame.banner == (
+        "The search widened beyond Bangalore (to Karnataka): 20 of the 48 postings for this job are in "
+        "Bangalore itself. Figures cover the wider area unless they say otherwise; the hiring outlook is "
+        "judged on Bangalore alone."
+    )
+    assert any("include the 'local' fact" in p for p in check_draft(draft(), frame))
+    assert check_draft(template_draft(frame), frame) == []  # the template always includes it
+
+
+def test_the_few_postings_hedge_is_rejected_when_no_posting_says():
+    none_paid = frame_brief(REQUEST, POLICY, stats(salary=None, salary_disclosed=0), None, [attempt()])
+    text = "In the few postings that say, none of the {evidence} postings disclose a salary."
+    zero = draft(insights=[*draft().insights[:1], InsightDraft(fact="pay", text=text), *draft().insights[2:]])
+    assert any("no posting says" in p for p in check_draft(zero, none_paid))
+    assert not any("no posting says" in p for p in check_draft(draft(), FRAME))  # 5 disclose: the hedge fits

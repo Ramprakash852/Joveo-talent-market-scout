@@ -4,10 +4,11 @@ A human-in-the-loop AI agent, built with **LangGraph** and **LangChain**, that t
 ("Data Analyst, Bangalore") into a short, evidence-backed talent market brief: how many jobs are open,
 what they pay, which skills employers ask for, and how hard the role will be to hire.
 
-> **Status: Phase 11 of 15.** Intake, the clarification pause, search planning, the plan-review pause,
+> **Status: Phase 12 of 15.** Intake, the clarification pause, search planning, the plan-review pause,
 > the job search (live Adzuna API or offline recordings), repost removal, search broadening, the
-> analysis of each posting (batched, at any scale) and the structured brief (JSON and Markdown) are
-> real. Still to come: the evidence appendix, failure-handling polish, sample runs and the write-up.
+> analysis of each posting (batched, at any scale), the structured brief (JSON and Markdown) and its
+> evidence trail (an appendix of the postings behind each insight, and an audit of every figure) are
+> real. Still to come: failure-handling polish, sample runs and the write-up.
 > See [docs/DECISIONS.md](docs/DECISIONS.md) for the design decisions and trade-offs.
 
 ## Setup
@@ -51,6 +52,7 @@ scout doctor            # check configuration (add --live to make one tiny call 
 scout graph             # print the agent graph as Mermaid
 scout run "Data Analyst, Bangalore" --yes
 scout resume <thread>   # continue a paused or interrupted run from its checkpoint
+scout evidence <thread> # the postings behind a finished run's findings
 ```
 
 **When the request is ambiguous** ("Engineer, Texas"), the run pauses and asks at most one question
@@ -107,6 +109,22 @@ uses Python's own wording of the same facts. Every run ends with a complete brie
   confidence is never above medium.
 - **Thin evidence** (under 30 postings for the job) puts a Python-written warning at the top; with no
   postings at all, the LLM is not called.
+
+**The evidence behind every figure.** The brief ends with an appendix listing the postings it
+rests on (E1, E2, ... newest first: title, employer, place, date, disclosed pay and a link to the ad on
+Adzuna), and each insight cites its postings. Before the brief is saved, an audit recomputes every
+figure from the postings its ids point to and prints the result ("Audit: 104 figures recomputed from
+the postings behind them: all match"); a mismatch would be listed, never hidden. To look at the
+postings behind a finding of a finished run (no LLM or API calls):
+
+```bash
+scout evidence <thread>              # every evidence posting
+scout evidence <thread> pay          # the postings behind one finding (demand, pay, skills, ...)
+scout evidence <thread> --rejected   # the postings left out, and why
+```
+
+The brief writer was evaluated live on six markets, sentence by sentence; what it got wrong and what
+changed is in [docs/evals/brief.md](docs/evals/brief.md).
 
 **Job data.** `JOBS_SOURCE=adzuna` searches the live Adzuna API: up to 50 postings per page, newest
 first, until the plan's target is reached, with at most 8 calls per run (`ADZUNA_MAX_CALLS_PER_RUN`) and

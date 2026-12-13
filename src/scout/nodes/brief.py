@@ -21,6 +21,7 @@ from scout.analysis.framing import frame_brief as build_frame
 from scout.analysis.framing import is_local, local_places, place_widened
 from scout.analysis.market import market_stats
 from scout.errors import ConfigError, LLMOutputError, LLMUnavailableError
+from scout.evidence import audit
 from scout.models import (
     BriefDraft,
     BriefFrame,
@@ -34,6 +35,7 @@ from scout.models import (
     RunPolicy,
     SearchAttempt,
 )
+from scout.nodes.analyse import search_window
 from scout.nodes.search import approved_titles
 from scout.prompts import brief_messages
 from scout.report import check_draft, compose, template_draft, to_markdown
@@ -64,6 +66,7 @@ def frame_brief(state: ScoutState) -> dict:
             [PostingReading.model_validate(r) for r in state.get("readings", [])],
             state.get("unread_ids", []),
             approved_titles(state),
+            window_days=search_window(state),
         )
     return {"brief_frame": build_frame(request, policy, market, local, attempts)}
 
@@ -161,14 +164,31 @@ def render_brief(state: ScoutState) -> dict:
         postings_not_read=market.not_read,
         notes=_notes(state, market, writer, why),
     )
+    request = HiringRequest.model_validate(state["request"])
+    postings = [Posting.model_validate(p) for p in state.get("postings", [])]
+    checked = audit(
+        request,
+        frame,
+        market,
+        postings,
+        [PostingReading.model_validate(r) for r in state.get("readings", [])],
+        _attempts(state),
+        search_window(state),
+    )
+    if checked.problems:  # a bug in our own counting: shown in the brief, never hidden (D78)
+        log.error(
+            "audit: %d figures do not match their postings: %s", len(checked.problems), checked.problems
+        )
     brief = compose(
-        request=HiringRequest.model_validate(state["request"]),
+        request=request,
         frame=frame,
         draft=draft,
         written_by=writer,
         market=market,
         notes=notes,
         generated_at=state["run_started_at"],
+        postings={p.id: p for p in postings},
+        audit=checked,
     )
     return {
         "brief": brief,

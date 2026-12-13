@@ -33,6 +33,7 @@ from rich.text import Text
 from scout import __version__
 from scout.config import REPO_ROOT, SECRET_FIELDS, Settings, load_settings
 from scout.errors import ScoutError, ThreadNotFoundError
+from scout.evidence import disclosed_pay, newest_first, place_of, safe_link, why_left_out
 from scout.graph import build_graph, mermaid, open_checkpointer
 from scout.llm import build_llms, enable_llm_cache, model_name, ping
 from scout.log import configure_logging, scrub
@@ -42,10 +43,12 @@ from scout.models import (
     Funnel,
     HiringRequest,
     MarketStats,
+    Posting,
     PostingReading,
     RequestOverrides,
     SearchPlan,
 )
+from scout.report import all_values, fill
 from scout.sources import OfflineSource, make_job_source
 from scout.sources.adzuna import CallCounter
 from scout.state import ScoutContext, initial_state
@@ -482,6 +485,78 @@ def resume(thread_id: Annotated[str, typer.Argument(help="Thread id printed by `
         else:
             console.print("This run has already finished.")
     _show_outcome(graph, config, thread_id, settings)
+
+
+@app.command()
+@friendly_errors
+def evidence(
+    thread_id: Annotated[str, typer.Argument(help="Thread id printed by `scout run`")],
+    fact: Annotated[
+        str | None, typer.Argument(help="A finding's id, e.g. pay or skills; omit for every evidence posting")
+    ] = None,
+    rejected: Annotated[
+        bool, typer.Option("--rejected", help="List the postings left out, and why, instead")
+    ] = False,
+) -> None:
+    """Show the postings behind a finding of a finished run (from the checkpoint: no LLM, no API)."""
+    settings = _setup(use_llm_cache=False)
+    graph = build_graph(open_checkpointer(settings.checkpoint_db))
+    snapshot = graph.get_state(_config(settings, thread_id))
+    if snapshot.created_at is None:
+        raise ThreadNotFoundError(f"No saved run with thread id {thread_id!r}.")
+    values = snapshot.values
+    brief = values.get("brief")
+    if not isinstance(brief, Brief):
+        raise ScoutError(f"This run has no brief yet. Finish it first: scout resume {thread_id}")
+    request = brief.request
+    postings = {p.id: Posting.model_validate(p) for p in values.get("postings", [])}
+    refs = {e.id: e.ref for e in brief.evidence}
+
+    if rejected:
+        readings = {r.id: PostingReading.model_validate(r) for r in values.get("readings", [])}
+        unread = set(values.get("unread_ids", []))
+        rows = [
+            (p, reason)
+            for p in postings.values()
+            if (reason := why_left_out(p, readings.get(p.id), request, unread)) is not None
+        ]
+        table = Table(title=f"{len(rows)} postings collected but left out of the evidence")
+        for column in ("Id", "Title", "Employer", "Why", "Link"):
+            table.add_column(column, overflow="fold")
+        for p, reason in sorted(rows, key=lambda row: (row[1], row[0].title, row[0].id)):
+            table.add_row(
+                Text(p.id), Text(p.title), Text(p.company or "?"), Text(reason), Text(safe_link(p.url) or "")
+            )
+        console.print(table)
+        return
+
+    frame = BriefFrame.model_validate(values["brief_frame"])
+    if fact is None:
+        chosen, heading = set(brief.market.evidence_ids), f"The {brief.market.evidence} evidence postings"
+    else:
+        found = next((f for f in frame.facts if f.id == fact), None)
+        if found is None:
+            raise typer.BadParameter(
+                f"unknown finding {fact!r}; this brief has: {', '.join(f.id for f in frame.facts)}"
+            )
+        chosen = set(found.ids)
+        heading = f"{fill(found.statement, all_values(frame))} ({found.confidence} confidence: {found.basis})"
+    table = Table(title=heading, title_justify="left")
+    for column in ("Ref", "Posted", "Title", "Employer", "Place", "Disclosed pay", "Link"):
+        table.add_column(column, overflow="fold")
+    for p in newest_first([postings[i] for i in chosen if i in postings]):
+        table.add_row(
+            Text(refs.get(p.id, "-")),
+            Text(f"{p.created:%Y-%m-%d}" if p.created else "?"),
+            Text(p.title),
+            Text(p.company or "?"),
+            Text(place_of(p) or "?"),
+            Text(disclosed_pay(p, request.market.currency) or ""),
+            Text(safe_link(p.url) or ""),
+        )
+    console.print(table)
+    if not chosen:
+        console.print(Text("No postings behind this finding.", style="yellow"))
 
 
 @app.command("graph")

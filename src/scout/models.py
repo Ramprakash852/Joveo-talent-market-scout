@@ -411,6 +411,7 @@ class MarketStats(_Model):
     skills_dropped: int = 0  # skills the LLM gave that are not in the posting's text
     salary: SalaryBand | None = None
     salary_disclosed: int = 0  # evidence postings with an employer-disclosed salary
+    salary_disclosed_ids: list[str] = Field(default_factory=list)  # their ids (also when there is no band)
     salary_estimates_ignored: int = 0  # evidence postings with only an Adzuna estimate
     employers: int = 0
     top_employer: Count | None = None  # = top_employers[0]; kept so earlier checkpoints still load
@@ -419,11 +420,13 @@ class MarketStats(_Model):
     median_age_days: float | None = None
     # Pace (D67, D73): over the 30 days before the newest posting, so a 60-day window does not
     # dilute it. Steady demand would put about 7/30 = 23% in the last 7 days.
-    postings_last_30_days: int = 0  # dated evidence postings in those 30 days
+    postings_last_30_days: int = 0  # evidence postings in those 30 days (undated ones count as recent)
     employers_last_30_days: int = 0  # distinct employers among them (the outlook's demand signal)
-    share_last_7_days: float | None = None  # of postings_last_30_days
-    seniority_mix: dict[str, int] = Field(default_factory=dict)
+    share_last_7_days: float | None = None  # of the DATED postings in those 30 days
+    seniority_mix: dict[str, int] = Field(default_factory=dict)  # of the same-job postings, any level
+    level_ids: dict[str, list[str]] = Field(default_factory=dict)  # seniority_mix's posting ids
     work_mode_mix: dict[str, int] = Field(default_factory=dict)
+    work_mode_ids: dict[str, list[str]] = Field(default_factory=dict)  # work_mode_mix's posting ids
     read_by: dict[str, int] = Field(
         default_factory=dict
     )  # batches read per model (fallbacks judge differently)
@@ -532,6 +535,28 @@ class RunNotes(_Model):
     notes: list[str]  # anything else the reader should know (fallbacks, fetch problems)
 
 
+class EvidencePosting(_Model):
+    """One posting behind the brief, as listed in its appendix. No ad text is republished."""
+
+    ref: str  # "E1": newest first; the evidence set first, then postings cited only for their level
+    id: str
+    title: str
+    employer: str | None
+    place: str | None
+    posted: datetime | None
+    pay: str | None  # employer-disclosed pay only, e.g. "INR 600,000 - INR 800,000"
+    url: str | None  # the ad on Adzuna (an https Adzuna link, tracking removed), else None
+    in_evidence: bool  # False: the same job at another level, cited by the seniority fact only
+    insights: list[int]  # the insight numbers (1-based) that rest on this posting
+
+
+class AuditResult(_Model):
+    """Every figure recomputed from the postings its ids point to (scout.evidence.audit)."""
+
+    checked: int
+    problems: list[str]
+
+
 class Brief(_Model):
     """The market brief, as written to brief.json."""
 
@@ -546,6 +571,9 @@ class Brief(_Model):
     run_notes: RunNotes
     written_by: str  # the model that wrote the words, or "template"
     market: MarketStats  # every figure the text uses, with the posting ids behind it
+    # Defaults only so briefs saved by an earlier version still load (checkpoints, D19).
+    evidence: list[EvidencePosting] = Field(default_factory=list)  # the appendix: postings insights rest on
+    audit: AuditResult | None = None  # None only in briefs saved before Phase 12
 
 
 # Every model that can appear inside graph state (checkpoint serializer allow-list).
@@ -575,5 +603,7 @@ STATE_MODELS: tuple[type[BaseModel], ...] = (
     Recommendations,
     HiringOutlook,
     RunNotes,
+    EvidencePosting,
+    AuditResult,
     Brief,
 )

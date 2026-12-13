@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import re
+
 from scout.analysis.postings import fold
 from scout.graph import build_graph, open_checkpointer
 from scout.models import Brief, Posting
+from scout.report import all_values
 from scout.sources.base import PAGE_SIZE, SearchPage
 from scout.state import ScoutContext, initial_state
 from tests.fakes import (
@@ -22,7 +25,7 @@ GOOD = {
     "summary": "{role} employers in {place} are hiring: {evidence} of the {read} postings are this job. "
     "None of them show pay.",
     "insights": [
-        {"fact": "demand", "text": "{employers} employers posted this job, so candidates have choices."},
+        {"fact": "demand", "text": "{employers} employers posted this job, so expect competition for hires."},
         {"fact": "pay", "text": "No posting shows a salary, so pay will be negotiated."},
         {"fact": "titles", "text": "Use the title employers use most: {common_titles}."},
     ],
@@ -62,7 +65,7 @@ def test_a_valid_draft_becomes_the_brief_with_python_numbers(settings):
     brief: Brief = out["brief"]
     assert out["brief_source"] == "llm" and out["brief_attempts"] == 1
     assert brief.summary.startswith("Data Analyst employers in Bangalore are hiring: 45 of the 45 postings")
-    assert brief.insights[0].text == "45 employers posted this job, so candidates have choices."
+    assert brief.insights[0].text == "45 employers posted this job, so expect competition for hires."
     assert (brief.insights[0].confidence, brief.insights[0].postings) == ("high", 45)
     assert brief.hiring_outlook.label == "Competitive"  # 45 employers; undated ads count as recent
     prompt = writer.prompts[0][-1].content
@@ -131,3 +134,45 @@ def test_a_widened_place_shows_the_place_itself_and_judges_the_outlook_there(set
     assert frame.outlook.values["employers_30d"] == "10"  # Bangalore's employers, not Karnataka's 35
     demand = next(f for f in frame.facts if f.id == "demand")
     assert demand.confidence == "medium" and "wider area" in demand.basis
+
+
+# --- Phase 12: the evidence trail through the graph ------------------------------------------
+NUMBER = re.compile(r"\d[\d,.]*%?")
+
+
+def test_every_number_in_the_words_is_one_of_pythons_values_and_the_audit_passes(settings):
+    out = run(settings, FakeSource(postings(45)), fake_model(draft_reply(GOOD)))
+    brief: Brief = out["brief"]
+    values = {f.rstrip(".,") for v in all_values(out["brief_frame"]).values() for f in NUMBER.findall(v)}
+    words = [brief.summary, brief.hiring_outlook.reason, *(i.text for i in brief.insights)]
+    for text in words:
+        for figure in NUMBER.findall(text):
+            assert figure.rstrip(".,") in values, (figure, text)
+    assert brief.audit.problems == [] and brief.audit.checked > 20
+    assert [e.ref for e in brief.evidence] == [f"E{i}" for i in range(1, 46)]
+    assert "**Audit:** " in out["brief_markdown"] and "| E45 |" in out["brief_markdown"]
+    assert "[Jobs](https://www.adzuna.in/) by Adzuna" in out["brief_markdown"]
+
+
+def test_a_widened_run_passes_the_audit_too(settings):
+    source = PlaceSource(postings(10) + postings(25, "m", ("India", "Karnataka", "Mysore")))
+    out = run(settings, source, failing_model())
+    assert out["brief"].audit.problems == []
+
+
+def test_an_audit_mismatch_is_shown_in_the_brief_never_hidden(settings):
+    from scout.nodes.brief import render_brief
+
+    out = run(settings, FakeSource(postings(45)), fake_model(draft_reply(GOOD)))
+    state = dict(out)
+    state["market"] = out["market"].model_copy(update={"employers": 44})  # a counting bug
+    broken = render_brief(state)
+    assert any(p.startswith("employers: the brief has 44") for p in broken["brief"].audit.problems)
+    assert (
+        "**Audit: 1 of " in broken["brief_markdown"]
+        and "figures do not match their postings**" in broken["brief_markdown"]
+    )
+    clean = out["brief_markdown"]
+    assert clean.index("[Jobs](https://www.adzuna.in/) by Adzuna") < clean.index(
+        "## Summary"
+    )  # credited up top

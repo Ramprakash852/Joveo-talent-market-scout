@@ -20,7 +20,15 @@ from langgraph.runtime import Runtime
 
 from scout.analysis.market import market_stats
 from scout.errors import ConfigError, LLMOutputError
-from scout.models import BatchReading, Funnel, HiringRequest, Posting, PostingReading, RunPolicy
+from scout.models import (
+    BatchReading,
+    Funnel,
+    HiringRequest,
+    Posting,
+    PostingReading,
+    RunPolicy,
+    SearchAttempt,
+)
 from scout.nodes.search import approved_titles
 from scout.prompts import read_messages
 from scout.state import ScoutContext, ScoutState
@@ -66,17 +74,25 @@ def analyse_batch(payload: dict[str, Any], runtime: Runtime[ScoutContext]) -> di
     return {**done, "readings": answer.readings, "batch_models": [model]}
 
 
+def search_window(state: ScoutState) -> int | None:
+    """The longest date window any search used (None before any search ran)."""
+    windows = [SearchAttempt.model_validate(a).max_days_old for a in state.get("search_attempts", [])]
+    return max(windows, default=None)
+
+
 def aggregate_market(state: ScoutState) -> dict:
     """Every number the brief may use, in Python, from the postings and the readings."""
     readings = [PostingReading.model_validate(r) for r in state.get("readings", [])]
+    policy = state.get("policy") or RunPolicy()
     stats = market_stats(
         HiringRequest.model_validate(state["request"]),
-        state.get("policy") or RunPolicy(),
+        policy,
         [Posting.model_validate(p) for p in state.get("postings", [])],
         readings,
         state.get("unread_ids", []),
         approved_titles(state) if state.get("search_plan") else [],
         read_by=Counter(state.get("batch_models", [])),
+        window_days=search_window(state),
     )
     funnel = (state.get("funnel") or Funnel()).model_copy(
         update={"relevant_llm": stats.same_job, "with_disclosed_salary": stats.salary_disclosed}

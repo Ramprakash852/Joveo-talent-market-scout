@@ -152,6 +152,13 @@ def _display_names(spellings: dict[str, Counter]) -> dict[str, str]:
     return {key: min(c, key=lambda s: (-c[s], s)) for key, c in spellings.items()}
 
 
+def _ids_by(postings: Iterable[Posting], key) -> dict[str, list[str]]:
+    groups: dict[str, list[str]] = defaultdict(list)
+    for posting in postings:
+        groups[key(posting)].append(posting.id)
+    return {k: sorted(v) for k, v in groups.items()}
+
+
 def market_stats(
     request: HiringRequest,
     policy: RunPolicy,
@@ -160,9 +167,11 @@ def market_stats(
     unread_ids: Iterable[str],
     searched_titles: Sequence[str],
     read_by: Mapping[str, int] | None = None,
+    window_days: int | None = None,
 ) -> MarketStats:
     """Every number the brief may use. The evidence set is the distinct postings the LLM read as
-    the same job, at a level that fits the request."""
+    the same job, at a level that fits the request. `window_days`: the longest search window
+    used; when it is at most 30 days, the search itself kept every posting in the pace window."""
     distinct = [p for p in postings if p.repost_of is None]
     read = {r.id: r for r in readings}  # one per posting; the last wins if a batch was re-read
     by_id = {p.id: p for p in distinct}
@@ -210,7 +219,13 @@ def market_stats(
     age = {p.id: (newest - p.created).total_seconds() / 86400 for p in evidence if p.created and newest}
     ages = sorted(age.values())
     # Undated postings cannot be shown to be old, so they count as recent demand; Adzuna dates every ad.
-    last_30 = [p for p in evidence if age.get(p.id, 0.0) <= PACE_WINDOW_DAYS]
+    # A 30-day search already holds only the last 30 days: cutting again from the newest posting
+    # would drop an ad posted 30.5 days before it but inside Adzuna's window (D77). Cut only when
+    # the search looked further back (the 60-day broadening step), or when the window is unknown.
+    if window_days is not None and window_days <= PACE_WINDOW_DAYS:
+        last_30 = evidence
+    else:
+        last_30 = [p for p in evidence if age.get(p.id, 0.0) <= PACE_WINDOW_DAYS]
     dated_30 = [age[p.id] for p in last_30 if p.id in age]
 
     return MarketStats(
@@ -227,6 +242,7 @@ def market_stats(
         skills_dropped=dropped,
         salary=salary_band(evidence, request.market.currency, policy),
         salary_disclosed=sum(disclosed(p) for p in evidence),
+        salary_disclosed_ids=sorted(p.id for p in evidence if disclosed(p)),
         salary_estimates_ignored=sum(p.salary_is_predicted and _midpoint(p) is not None for p in evidence),
         employers=len(employers),
         top_employer=top_employers[0] if top_employers else None,
@@ -237,6 +253,8 @@ def market_stats(
         employers_last_30_days=len({fold(p.company).strip() for p in last_30 if p.company}),
         share_last_7_days=sum(a <= RECENT_DAYS for a in dated_30) / len(dated_30) if dated_30 else None,
         seniority_mix=dict(Counter(read[p.id].seniority for p in same_job)),
+        level_ids=_ids_by(same_job, lambda p: read[p.id].seniority),
         work_mode_mix=dict(Counter(read[p.id].work_mode for p in evidence)),
+        work_mode_ids=_ids_by(evidence, lambda p: read[p.id].work_mode),
         read_by=dict(read_by or {}),
     )

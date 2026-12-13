@@ -317,7 +317,15 @@ def build_facts(
             )
         else:
             statement = "None of the {evidence} postings disclose a salary, so there is no pay band."
-        add("pay", "Pay", statement, values, market.salary_disclosed, [], covers=(market.salary_disclosed, n))
+        add(
+            "pay",
+            "Pay",
+            statement,
+            values,
+            market.salary_disclosed,
+            market.salary_disclosed_ids,
+            covers=(market.salary_disclosed, n),
+        )
 
     named = market.skills_named_in
     if named:
@@ -359,7 +367,7 @@ def build_facts(
             "level): {level_mix}.",
             values,
             stated,
-            [],
+            {i for level in known for i in market.level_ids.get(level, [])},
             covers=(stated, market.same_job),
         )
 
@@ -390,7 +398,7 @@ def build_facts(
             "Work mode is stated in {modes_stated} of the {evidence} postings: {mode_mix}.",
             values,
             stated,
-            [],
+            {i for mode in modes for i in market.work_mode_ids.get(mode, [])},
             covers=(stated, n),
         )
     return facts
@@ -443,18 +451,34 @@ def _searches(attempts: Sequence[SearchAttempt]) -> str:
 
 
 def banner(
-    status: EvidenceStatus, market: MarketStats, policy: RunPolicy, attempts: Sequence[SearchAttempt]
+    status: EvidenceStatus,
+    market: MarketStats,
+    policy: RunPolicy,
+    attempts: Sequence[SearchAttempt],
+    local: MarketStats | None = None,
+    place: str = "",
 ) -> str | None:
-    """Python's warning at the top of a thin or empty brief (D61): never left to the LLM."""
+    """Python's warning at the top of the brief (D61, D79): thin or no evidence, or a search that
+    looked beyond the requested place. Never left to the LLM."""
     searches = f"{len(attempts)} search{'' if len(attempts) == 1 else 'es'} ({_searches(attempts)})"
     if status == "none":
         return f"No postings for this job were found after {searches}. This brief has no market evidence."
+    notes = []
     if status == "thin":
-        return (
+        notes.append(
             f"Insufficient evidence: only {market.evidence} postings are this job (confident findings need "
             f"{policy.min_relevant_postings}) after {searches}. Treat every finding as directional."
         )
-    return None
+    if local is not None:
+        wider = ", ".join(
+            dict.fromkeys(a.where for a in attempts[1:] if place_head(a.where) != place_head(place))
+        )
+        notes.append(
+            f"The search widened beyond {place} (to {wider}): {local.evidence} of the {market.evidence} "
+            f"postings for this job are in {place} itself. Figures cover the wider area unless they say "
+            f"otherwise; the hiring outlook is judged on {place} alone."
+        )
+    return " ".join(notes) or None
 
 
 def summary_template(status: EvidenceStatus, facts: Sequence[Fact], widened: bool) -> str:
@@ -504,7 +528,7 @@ def frame_brief(
     skills, skills_note = lead_skills(market)
     return BriefFrame(
         evidence_status=status,
-        banner=banner(status, market, policy, attempts),
+        banner=banner(status, market, policy, attempts, local, request.location),
         facts=facts,
         outlook=outlook,
         general=general,

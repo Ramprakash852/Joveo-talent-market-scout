@@ -13,18 +13,23 @@ format machinery ("{0.__class__}" is simply an unknown placeholder here).
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from urllib.parse import quote
 
 from scout.analysis.framing import money
+from scout.evidence import appendix
 from scout.models import (
+    AuditResult,
     Brief,
     BriefDraft,
     BriefFrame,
+    EvidencePosting,
     HiringOutlook,
     HiringRequest,
     Insight,
     InsightDraft,
     MarketStats,
+    Posting,
     Recommendations,
     RunNotes,
     SearchAttempt,
@@ -42,6 +47,13 @@ _NUMBER_WORDS = re.compile(
     re.IGNORECASE,
 )
 _SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
+# Postings show employers' demand, never candidates: words about candidates are claims the facts
+# cannot support (the live eval's most common overreach, docs/evals/brief.md). The one exception is
+# the outlook reason when the rule itself assumed experienced people are scarcer (D73).
+_SUPPLY_WORDS = re.compile(
+    r"\b(candidates?|applicants?|job ?seekers?|talent (?:pool|supply))\b", re.IGNORECASE
+)
+_FEW_SAY = re.compile(r"\bfew postings\b", re.IGNORECASE)  # the low-confidence hedge (prompt)
 MAX_INSIGHTS = 6
 MAX_SUMMARY_CHARS = 700
 MAX_INSIGHT_CHARS = 400
@@ -71,8 +83,12 @@ def matching_option(title: str, options: Sequence[str]) -> str | None:
     return next((o for o in options if " ".join(o.split()).casefold() == wanted), None)
 
 
-def _text_problems(where: str, text: str, allowed: set[str]) -> list[str]:
+def _text_problems(where: str, text: str, allowed: set[str], *, supply_ok: bool = False) -> list[str]:
     problems = []
+    if not supply_ok and (said := sorted({w.lower() for w in _SUPPLY_WORDS.findall(text)})):
+        problems.append(
+            f"{where}: talks about candidates ({', '.join(said)}); postings show employers' demand only"
+        )
     unknown = sorted(set(PLACEHOLDER.findall(text)) - allowed)
     if unknown:
         names = ", ".join("{" + u + "}" for u in unknown)
@@ -113,13 +129,25 @@ def check_draft(draft: BriefDraft, frame: BriefFrame) -> list[str]:
         used.add(insight.fact)
         where = f"insight {i} ({insight.fact})"
         problems += _text_problems(where, insight.text, general | set(fact.values))
+        if fact.postings == 0 and _FEW_SAY.search(insight.text):
+            problems.append(
+                f"{where}: 'in the few postings that say' but no posting says; write that none do"
+            )
         if sentences(insight.text) > 2 or len(insight.text) > MAX_INSIGHT_CHARS:
             problems.append(f"{where}: keep it to one or two short sentences")
+
+    if "local" in facts and "local" not in used:
+        problems.append("insights: the search widened the place, so include the 'local' fact")
 
     if matching_option(draft.job_title, frame.title_options) is None:
         problems.append(f"job_title: {draft.job_title!r} is not one of the options {frame.title_options}")
 
-    problems += _text_problems("outlook_reason", draft.outlook_reason, general | set(frame.outlook.values))
+    problems += _text_problems(
+        "outlook_reason",
+        draft.outlook_reason,
+        general | set(frame.outlook.values),
+        supply_ok="level" in frame.outlook.values,  # the rule's own seniority assumption
+    )
     if sentences(draft.outlook_reason) != 1 or len(draft.outlook_reason) > MAX_REASON_CHARS:
         problems.append("outlook_reason: write exactly one short sentence")
     return problems
@@ -157,8 +185,11 @@ def compose(
     market: MarketStats,
     notes: RunNotes,
     generated_at,
+    postings: Mapping[str, Posting],
+    audit: AuditResult,
 ) -> Brief:
-    """The final brief. The LLM's words, with Python's numbers, confidence, counts and ids."""
+    """The final brief. The LLM's words, with Python's numbers, confidence, counts and ids, and
+    the postings every insight rests on (the appendix)."""
     values = all_values(frame)
     facts = {f.id: f for f in frame.facts}
     insights = [
@@ -198,6 +229,8 @@ def compose(
         run_notes=notes,
         written_by=written_by,
         market=market,
+        evidence=appendix(insights, market, postings, request.market.currency),
+        audit=audit,
     )
 
 
@@ -239,6 +272,8 @@ def to_markdown(brief: Brief) -> str:
         f"{brief.run_notes.postings_analysed} postings read · words by {md(brief.written_by)}; "
         "every number computed in Python from the postings_",
         "",
+        _credit(r),
+        "",
     ]
     if brief.banner:
         out += [f"> **{md(brief.banner)}**", ""]
@@ -258,10 +293,15 @@ def to_markdown(brief: Brief) -> str:
     out += ["## Insights", ""]
     if not brief.insights:
         out += ["No findings: there were no postings for this job.", ""]
+    refs = {e.id: e.ref for e in brief.evidence}
+    evidence = [e.ref for e in brief.evidence if e.in_evidence]
     for i, insight in enumerate(brief.insights, 1):
+        cited = citation(i, insight.evidence_ids, refs, evidence)
         out += [
             f"{i}. {md(insight.text)}  ",
-            f"   _{md(insight.topic)} · **{insight.confidence}** confidence · {md(insight.basis)}_",
+            f"   _{md(insight.topic)} · **{insight.confidence}** confidence · {md(insight.basis)}"
+            + (f" · evidence: {cited}" if cited else "")
+            + "_",
         ]
     out.append("")
 
@@ -302,4 +342,62 @@ def to_markdown(brief: Brief) -> str:
     out += [f"- {md(a)}" for a in notes.assumptions] or ["- None."]
     out += ["", "**Notes**", ""]
     out += [f"- {md(n)}" for n in notes.notes] or ["- None."]
+    out += ["", *_audit_lines(brief), "", *_appendix_lines(brief)]
     return "\n".join(out) + "\n"
+
+
+CITE_UP_TO = 8  # more postings than this: point to the appendix instead of listing them
+
+
+def citation(number_: int, ids: Sequence[str], refs: Mapping[str, str], evidence: Sequence[str]) -> str:
+    """'E3, E7' for a few postings; 'all 48 evidence postings (E1-E48)'; else a pointer."""
+    cited = sorted((refs[i] for i in ids if i in refs), key=lambda r: int(r[1:]))
+    if not cited:
+        return ""
+    if evidence and cited == list(evidence):
+        return f"all {len(cited)} evidence postings ({evidence[0]}-{evidence[-1]})"
+    if len(cited) <= CITE_UP_TO:
+        return ", ".join(cited)
+    return f"{len(cited)} postings, marked {number_} in the appendix"
+
+
+def _credit(request: HiringRequest) -> str:
+    """Adzuna's terms: credit the Adzuna API as the source, with "Jobs" linked to Adzuna."""
+    return f"[Jobs]({request.market.adzuna_url}) by Adzuna: every posting comes from the Adzuna API."
+
+
+def _audit_lines(brief: Brief) -> list[str]:
+    result = brief.audit
+    if result is None:
+        return []
+    if not result.problems:
+        return [f"**Audit:** {result.checked} figures recomputed from the postings behind them: all match."]
+    lines = [f"**Audit: {len(result.problems)} of {result.checked} figures do not match their postings**", ""]
+    return lines + [f"- {md(problem)}" for problem in result.problems]
+
+
+def _link(entry: EvidencePosting) -> str:
+    if not entry.url:
+        return ""
+    return f"[ad]({quote(entry.url, safe=':/?=&%#~+-._')})"
+
+
+def _appendix_lines(brief: Brief) -> list[str]:
+    if not brief.evidence:
+        return []
+    lines = [
+        "## Appendix: the postings behind this brief",
+        "",
+        _credit(brief.request) + " Only the title, employer, place, date, disclosed pay and a link are "
+        "shown here. Insights: the numbered insights that rest on each posting.",
+        "",
+        "| Ref | Posted | Title | Employer | Place | Disclosed pay | Insights | Link |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for e in brief.evidence:
+        posted = f"{e.posted:%Y-%m-%d}" if e.posted else "?"
+        title = md(e.title) + ("" if e.in_evidence else " _(another level)_")
+        cells = [e.ref, posted, title, md(e.employer or "?"), md(e.place or "?"), md(e.pay or "")]
+        cells += [", ".join(map(str, e.insights)), _link(e)]
+        lines.append("| " + " | ".join(cells) + " |")
+    return lines

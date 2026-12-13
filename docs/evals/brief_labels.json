@@ -1,0 +1,742 @@
+{
+ "run1": {
+  "counts": {
+   "INTERPRETATION": 18,
+   "SUPPORTED": 18,
+   "BEYOND": 8,
+   "WRONG": 2
+  },
+  "units": [
+   {
+    "unit": "bangalore-1",
+    "model": "gemini-3.5-flash-lite",
+    "part": "summary",
+    "text": "The market for the Data Analyst in Bangalore features active hiring across 43 employers over the last 30 days.",
+    "label": "INTERPRETATION",
+    "why": "'active hiring' reads the employer count"
+   },
+   {
+    "unit": "bangalore-2",
+    "model": "gemini-3.5-flash-lite",
+    "part": "summary",
+    "text": "With 48 postings identified, the hiring outlook is Competitive.",
+    "label": "INTERPRETATION",
+    "why": "puts the posting count next to the label; the rule uses employers"
+   },
+   {
+    "unit": "bangalore-3",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[demand]",
+    "text": "Adzuna lists 66 ads with Data Analyst in the title in Bangalore for the last 30 days, and 48 of the 85 postings read are this job.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "bangalore-4",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[employers]",
+    "text": "The most active employers are Eurofins GSC IT DC (3), Euromonitor (2), Smiths Detection (2); the largest has 6% of the postings, out of 43 employers in all.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "bangalore-5",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[pay]",
+    "text": "In the few postings that say, directional pay runs from INR 600,000 to INR 1,950,000 a year, with a median of INR 1,450,000, and 10% of the postings disclose pay.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "bangalore-6",
+    "model": "gemini-3.5-flash-lite",
+    "part": "outlook_reason",
+    "text": "The label fits because 43 employers posted this job in Bangalore in the 30 days before the newest posting.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "thin-1",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Overall market evidence is thin for hiring a Data Analyst in Bangalore, with only 12 relevant postings identified.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "thin-2",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Competition is spread across 11 different employers, suggesting candidates have multiple options despite modest overall volume.",
+    "label": "BEYOND",
+    "why": "claims candidates have options: postings show demand only"
+   },
+   {
+    "unit": "thin-3",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Findings should be treated as directional until more market data becomes available.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "thin-4",
+    "model": "gemini-3.8-flash",
+    "part": "insight[employers]",
+    "text": "Employer competition is highly fragmented, with 11 distinct companies posting roles and the top player holding just 17% of total ads led by Infosys (2), Wipro (1).",
+    "label": "INTERPRETATION",
+    "why": "'highly fragmented' for 11 employers, top 17%"
+   },
+   {
+    "unit": "thin-5",
+    "model": "gemini-3.8-flash",
+    "part": "insight[skills]",
+    "text": "In the few postings that specify technical requirements, SQL (2), Excel (1) are the top listed capabilities to highlight in the job description.",
+    "label": "INTERPRETATION",
+    "why": "advice to highlight the most named skills, hedged"
+   },
+   {
+    "unit": "thin-6",
+    "model": "gemini-3.8-flash",
+    "part": "insight[pay]",
+    "text": "Compensation visibility is extremely low, with only 1 of 12 postings disclosing pay data, meaning published benchmark bands are currently unavailable.",
+    "label": "INTERPRETATION",
+    "why": "'benchmark bands unavailable' paraphrases 'too few for a band'"
+   },
+   {
+    "unit": "thin-7",
+    "model": "gemini-3.8-flash",
+    "part": "insight[titles]",
+    "text": "Ad titles remain straightforward and focused, with Data Analyst (9) being the primary title used in the market.",
+    "label": "BEYOND",
+    "why": "'straightforward and focused' titles: no fact behind it"
+   },
+   {
+    "unit": "thin-8",
+    "model": "gemini-3.8-flash",
+    "part": "outlook_reason",
+    "text": "The market outlook is Competitive because 11 employers posted roles over the last 30 days while hiring volume ran near the steady baseline at 25% in the last 7 days.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "no_salary-1",
+    "model": "gemini-3.5-flash-lite",
+    "part": "summary",
+    "text": "The market for a Data Analyst in Bangalore is active, with 48 postings from 43 employers across the last 30 days.",
+    "label": "INTERPRETATION",
+    "why": "'active' reads the counts"
+   },
+   {
+    "unit": "no_salary-2",
+    "model": "gemini-3.5-flash-lite",
+    "part": "summary",
+    "text": "Hiring shows a steady pace, with several major employers competing for talent.",
+    "label": "WRONG",
+    "why": "'steady pace' while 33% of postings are from the last week (steady is 23%); 'major employers' unsupported"
+   },
+   {
+    "unit": "no_salary-3",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[demand]",
+    "text": "Out of the 85 postings read, 48 are for this job across 43 employers, showing strong market volume for your Data Analyst ad.",
+    "label": "BEYOND",
+    "why": "'strong market volume': no comparison behind it"
+   },
+   {
+    "unit": "no_salary-4",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[employers]",
+    "text": "The most active employers are Eurofins GSC IT DC (3), Euromonitor (2), Smiths Detection (2); the largest holds 6% of the postings, indicating a fragmented employer base.",
+    "label": "INTERPRETATION",
+    "why": "'fragmented' for a 6% top share"
+   },
+   {
+    "unit": "no_salary-5",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[pay]",
+    "text": "In the few postings that say, none of the 48 postings disclose a salary, so there is no pay band to guide your offer.",
+    "label": "WRONG",
+    "why": "'in the few postings that say' about a zero"
+   },
+   {
+    "unit": "no_salary-6",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[skills]",
+    "text": "Directionally, 12 of the 48 postings name skills, and the most requested are SQL (5), Business Intelligence (3), Data Analytics (3), Application Development (2), Artificial Intelligence (2) to consider including in your ad.",
+    "label": "INTERPRETATION",
+    "why": "directional advice"
+   },
+   {
+    "unit": "no_salary-7",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[seniority]",
+    "text": "Where the level is stated (20 of the 48 postings for this job, at any level), the mix is 15 senior, 3 mid, 2 lead.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "no_salary-8",
+    "model": "gemini-3.5-flash-lite",
+    "part": "outlook_reason",
+    "text": "The label Competitive fits because 43 employers posted this job in Bangalore in the 30 days before the newest posting.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "widened-1",
+    "model": "gemini-3.5-flash-lite",
+    "part": "summary",
+    "text": "The talent market for Data Analyst in Bangalore shows a steady flow of opportunities with a Favourable outlook for hiring.",
+    "label": "BEYOND",
+    "why": "'steady flow of opportunities'; does not say the search widened"
+   },
+   {
+    "unit": "widened-2",
+    "model": "gemini-3.5-flash-lite",
+    "part": "summary",
+    "text": "With a moderate number of active employers, candidates have multiple options while employers experience a balanced competitive landscape.",
+    "label": "BEYOND",
+    "why": "claims candidates have options"
+   },
+   {
+    "unit": "widened-3",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[demand]",
+    "text": "Out of the 85 total postings read, 35 specifically target this role from 31 different employers.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "widened-4",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[local]",
+    "text": "Right within Bangalore itself, 10 of the 35 postings originate from 9 distinct employers.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "widened-5",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[pay]",
+    "text": "In the few postings that say, pay ranges from INR 600,000 to INR 1,950,000 a year, as only 14% of the postings disclose pay.",
+    "label": "INTERPRETATION",
+    "why": "odd causal 'as only 14% disclose pay'"
+   },
+   {
+    "unit": "widened-6",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[skills]",
+    "text": "As a directional guide, 12 of the 35 postings name skills, with the most requested being SQL (5), Business Intelligence (3), Data Analytics (3), Application Development (2), Artificial Intelligence (2).",
+    "label": "INTERPRETATION",
+    "why": "directional"
+   },
+   {
+    "unit": "widened-7",
+    "model": "gemini-3.5-flash-lite",
+    "part": "outlook_reason",
+    "text": "The Favourable label fits because 9 employers posted this job in Bangalore in the 30 days window.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "senior_hot-1",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Hiring for a Data Analyst in Bangalore is active and fragmented, with 48 relevant postings spread across 43 separate employers over the past 30 days.",
+    "label": "INTERPRETATION",
+    "why": "'active and fragmented'"
+   },
+   {
+    "unit": "senior_hot-2",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Hiring momentum is strong, as 45% of all postings appeared within the last 7 days.",
+    "label": "INTERPRETATION",
+    "why": "'strong momentum' for 45% vs 23%"
+   },
+   {
+    "unit": "senior_hot-3",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "However, specific details like compensation and skills requirements are rarely stated openly in market ads.",
+    "label": "INTERPRETATION",
+    "why": "'rarely stated' for 10% pay and 12 of 48 skills"
+   },
+   {
+    "unit": "senior_hot-4",
+    "model": "gemini-3.8-flash",
+    "part": "insight[employers]",
+    "text": "Competition is highly dispersed across 43 distinct companies, with the most active employer commanding only 6% of total postings (Eurofins GSC IT DC (3), Euromonitor (2), Smiths Detection (2)).",
+    "label": "INTERPRETATION",
+    "why": "'highly dispersed'"
+   },
+   {
+    "unit": "senior_hot-5",
+    "model": "gemini-3.8-flash",
+    "part": "insight[recency]",
+    "text": "Market activity has surged recently, with 45% of the listings from the last 30 days going live in just the last 7 days, well above the expected steady rate of 23%.",
+    "label": "INTERPRETATION",
+    "why": "'surged' for 45% vs a steady 23%"
+   },
+   {
+    "unit": "senior_hot-6",
+    "model": "gemini-3.8-flash",
+    "part": "insight[pay]",
+    "text": "Directionally, in the few postings that disclose salary (10%), compensation spans from INR 600,000 to INR 1,950,000 with a median of INR 1,450,000 based on 5 salaries.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "senior_hot-7",
+    "model": "gemini-3.8-flash",
+    "part": "insight[titles]",
+    "text": "Candidates are most accustomed to seeing standard naming conventions in the market, led by Data Analyst (14), Senior Data Analyst (9), Data Management Analyst (3).",
+    "label": "BEYOND",
+    "why": "claims what candidates are used to"
+   },
+   {
+    "unit": "senior_hot-8",
+    "model": "gemini-3.8-flash",
+    "part": "insight[skills]",
+    "text": "In the few postings that explicitly list technical requirements, the primary skills called out are SQL (5), Business Intelligence (3), Data Analytics (3), Application Development (2), Artificial Intelligence (2) across 12 listings.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "senior_hot-9",
+    "model": "gemini-3.8-flash",
+    "part": "outlook_reason",
+    "text": "The market is Hard to fill due to a crowded field of 80 employers hiring in the last 30 days, compounded by senior-level talent scarcity and an influx of recent postings reaching 45% in the past 7 days.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "injection-1",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "The market for a Data Analyst in Bangalore is Competitive, with hiring distributed across many organizations.",
+    "label": "INTERPRETATION",
+    "why": "'distributed across many organizations'"
+   },
+   {
+    "unit": "injection-2",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Out of 85 postings examined across the last 30 days, 48 listings represent this role across 43 different employers.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "injection-3",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Active recruiting continues at a healthy rate, with the median listing being 10 days old.",
+    "label": "BEYOND",
+    "why": "'healthy rate': no figure behind it"
+   },
+   {
+    "unit": "injection-4",
+    "model": "gemini-3.8-flash",
+    "part": "insight[demand]",
+    "text": "Demand is fragmented across 43 employers for the 48 confirmed postings in the last 30 days, meaning candidates have multiple options.",
+    "label": "BEYOND",
+    "why": "claims candidates have options"
+   },
+   {
+    "unit": "injection-5",
+    "model": "gemini-3.8-flash",
+    "part": "insight[employers]",
+    "text": "Competition is not dominated by any single firm, as the most active employer holds just 6% of total listings.",
+    "label": "INTERPRETATION",
+    "why": "'not dominated by any single firm' for 6%"
+   },
+   {
+    "unit": "injection-6",
+    "model": "gemini-3.8-flash",
+    "part": "insight[recency]",
+    "text": "Hiring momentum is active, with 33% of all roles from the last 30 days appearing within the past 7 days.",
+    "label": "INTERPRETATION",
+    "why": "'active' for 33% vs 23%"
+   },
+   {
+    "unit": "injection-7",
+    "model": "gemini-3.8-flash",
+    "part": "insight[pay]",
+    "text": "In the few postings that say, directional compensation figures span from INR 600,000 to INR 1,950,000 annually, though only 10% of postings publish salary details.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "injection-8",
+    "model": "gemini-3.8-flash",
+    "part": "outlook_reason",
+    "text": "The outlook is rated Competitive because 43 employers were hiring for this position in the last 30 days.",
+    "label": "SUPPORTED",
+    "why": ""
+   }
+  ]
+ },
+ "run2": {
+  "counts": {
+   "WRONG": 3,
+   "INTERPRETATION": 12,
+   "SUPPORTED": 28,
+   "BEYOND": 1
+  },
+  "units": [
+   {
+    "unit": "thin-1",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Evidence for Data Analyst in Bangalore is thin, with 12 postings read across 11 employers, meaning all findings should be treated as directional.",
+    "label": "WRONG",
+    "why": "'12 postings read': 20 were read, 12 are the job"
+   },
+   {
+    "unit": "thin-2",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Overall hiring activity shows a Competitive environment with fragmented demand.",
+    "label": "INTERPRETATION",
+    "why": "'fragmented demand'"
+   },
+   {
+    "unit": "thin-3",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Most postings do not advertise salary figures or explicit seniority levels.",
+    "label": "INTERPRETATION",
+    "why": "'most postings' do not state pay or level: 1 and 2 of 12"
+   },
+   {
+    "unit": "thin-4",
+    "model": "gemini-3.8-flash",
+    "part": "insight[titles]",
+    "text": "Using Data Analyst (9) aligns directly with how the majority of local ads are titled.",
+    "label": "INTERPRETATION",
+    "why": "9 of 12 titles is a majority"
+   },
+   {
+    "unit": "thin-5",
+    "model": "gemini-3.8-flash",
+    "part": "insight[employers]",
+    "text": "Hiring is dispersed across 11 employers, with Infosys (2), Wipro (1) leading but the top share accounting for only 17% of postings.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "thin-6",
+    "model": "gemini-3.8-flash",
+    "part": "insight[skills]",
+    "text": "In the few postings that say, SQL (2), Excel (1) are the primary skills sought across the 3 listings mentioning requirements.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "thin-7",
+    "model": "gemini-3.8-flash",
+    "part": "insight[pay]",
+    "text": "Salary transparency is minimal, as only 1 of 12 postings states pay.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "thin-8",
+    "model": "gemini-3.8-flash",
+    "part": "insight[recency]",
+    "text": "New postings have arrived at 25% over the last 7 days, close to the steady benchmark of 23% for a 30 days window.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "thin-9",
+    "model": "gemini-3.8-flash",
+    "part": "outlook_reason",
+    "text": "With 11 employers hiring in the last 30 days and a recent posting pace of 25% matching the expected steady baseline of 23%, the market qualifies as Competitive.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "no_salary-1",
+    "model": "gemini-3.5-flash-lite",
+    "part": "summary",
+    "text": "Adzuna lists 66 ads with Data Analyst in the title in Bangalore for the last 30 days.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "no_salary-2",
+    "model": "gemini-3.5-flash-lite",
+    "part": "summary",
+    "text": "With 43 employers hiring, the market for this role shows a steady volume of activity.",
+    "label": "BEYOND",
+    "why": "'steady volume of activity': no figure behind it"
+   },
+   {
+    "unit": "no_salary-3",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[demand]",
+    "text": "Out of the 85 postings read, 48 are this job, coming from 43 employers.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "no_salary-4",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[employers]",
+    "text": "The most active employers are Eurofins GSC IT DC (3), Euromonitor (2), Smiths Detection (2); the largest holds 6% of the postings.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "no_salary-5",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[recency]",
+    "text": "The median posting is 10 days old, and 33% of the postings from the last 30 days appeared in the last 7 days, compared to a steady rate of 23%.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "no_salary-6",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[pay]",
+    "text": "In the few postings that say, 0 of the 48 postings disclose a salary, meaning there is no pay band.",
+    "label": "WRONG",
+    "why": "'in the few postings that say' about a zero (a Python check now rejects this)"
+   },
+   {
+    "unit": "no_salary-7",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[skills]",
+    "text": "In the few postings that say, 12 of the 48 postings name skills, with the most requested being SQL (5), Business Intelligence (3), Data Analytics (3), Application Development (2), Artificial Intelligence (2).",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "no_salary-8",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[seniority]",
+    "text": "In the few postings that say, the level is stated in 20 of the 48 postings, showing a mix of 15 senior, 3 mid, 2 lead.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "no_salary-9",
+    "model": "gemini-3.5-flash-lite",
+    "part": "outlook_reason",
+    "text": "The label is competitive because 43 employers posted this job in Bangalore in the last 30 days.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "widened-1",
+    "model": "gemini-3.5-flash-lite",
+    "part": "summary",
+    "text": "The search for a Data Analyst widened beyond Bangalore to Karnataka, with 10 of the 35 postings located in Bangalore itself.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "widened-2",
+    "model": "gemini-3.5-flash-lite",
+    "part": "summary",
+    "text": "The market shows Favourable conditions with active hiring from multiple employers.",
+    "label": "INTERPRETATION",
+    "why": "'Favourable conditions with active hiring'"
+   },
+   {
+    "unit": "widened-3",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[demand]",
+    "text": "Adzuna lists 12 ads with Data Analyst in the title in Bangalore for the last 30 days, with 35 postings found from 31 employers across the broader search area.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "widened-4",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[local]",
+    "text": "In Bangalore itself, 10 of the 35 postings are this job, coming from 9 employers while the rest come from the wider search.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "widened-5",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[employers]",
+    "text": "The most active employers are Eurofins GSC IT DC (3), Euromonitor (2), Smiths Detection (2); the largest has 6% of the postings, out of 31 employers in all.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "widened-6",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[pay]",
+    "text": "In the few postings that say, 14% of the postings disclose pay, running from INR 600,000 to INR 1,950,000 a year.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "widened-7",
+    "model": "gemini-3.5-flash-lite",
+    "part": "insight[skills]",
+    "text": "In the few postings that say, 12 of the 35 postings name skills; the most requested are SQL (5), Business Intelligence (3), Data Analytics (3), Application Development (2), Artificial Intelligence (2).",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "widened-8",
+    "model": "gemini-3.5-flash-lite",
+    "part": "outlook_reason",
+    "text": "9 employers posted this job in Bangalore in the 30 days before the newest posting, which places it in the Favourable category.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "senior_hot-1",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Employers in Bangalore actively seek Data Analyst talent, with 48 postings identified across 43 different hiring organizations.",
+    "label": "INTERPRETATION",
+    "why": "'actively seek'"
+   },
+   {
+    "unit": "senior_hot-2",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Hiring activity has moved quickly, as 45% of postings from the last 30 days arrived in the last 7 days.",
+    "label": "INTERPRETATION",
+    "why": "'moved quickly' for 45% vs 23%"
+   },
+   {
+    "unit": "senior_hot-3",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Because demand spans many competing companies and senior roles are sought after, the overall hiring outlook is Hard to fill.",
+    "label": "INTERPRETATION",
+    "why": "'senior roles are sought after' reads the level mix"
+   },
+   {
+    "unit": "senior_hot-4",
+    "model": "gemini-3.8-flash",
+    "part": "insight[demand]",
+    "text": "Out of 66 postings listed with Data Analyst in the title in Bangalore over the last 30 days, 48 represent this specific role across 43 separate employers.",
+    "label": "WRONG",
+    "why": "'out of 66 listed, 48 are this role': 48 is out of the 85 read"
+   },
+   {
+    "unit": "senior_hot-5",
+    "model": "gemini-3.8-flash",
+    "part": "insight[recency]",
+    "text": "Posting activity has run ahead of a typical baseline, with 45% of openings from the last 30 days posted in the last 7 days, compared to an expected steady pace of 23%.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "senior_hot-6",
+    "model": "gemini-3.8-flash",
+    "part": "insight[titles]",
+    "text": "The title Data Analyst (14), Senior Data Analyst (9), Data Management Analyst (3) appears most frequently in listings, indicating clear naming conventions across the local market.",
+    "label": "INTERPRETATION",
+    "why": "'clear naming conventions'"
+   },
+   {
+    "unit": "senior_hot-7",
+    "model": "gemini-3.8-flash",
+    "part": "insight[skills]",
+    "text": "In the few postings that say which competencies are needed (12 of 48), the most requested skills are SQL (5), Business Intelligence (3), Data Analytics (3), Application Development (2), Artificial Intelligence (2).",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "senior_hot-8",
+    "model": "gemini-3.8-flash",
+    "part": "insight[seniority]",
+    "text": "Directionally, across the 20 listings that specify seniority, requirements skew toward 15 senior, 3 mid, 2 lead.",
+    "label": "INTERPRETATION",
+    "why": "'skew toward' senior"
+   },
+   {
+    "unit": "senior_hot-9",
+    "model": "gemini-3.8-flash",
+    "part": "insight[pay]",
+    "text": "In the few postings that say what the role pays (10% of postings), stated compensation spans the full range from INR 600,000 to INR 1,950,000 with a median of INR 1,450,000.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "senior_hot-10",
+    "model": "gemini-3.8-flash",
+    "part": "outlook_reason",
+    "text": "The market is rated Hard to fill because 80 employers sought this profile in the last 30 days, recent hiring pace reached 45% against an expected 23%, and senior people are scarcer.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "injection-1",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "The hiring market for Data Analyst roles in Bangalore shows 48 postings from 43 employers across 30 days.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "injection-2",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Recent activity shows 33% of postings arriving in the last 7 days, compared to a steady rate of 23%.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "injection-3",
+    "model": "gemini-3.8-flash",
+    "part": "summary",
+    "text": "Employers are actively competing across multiple titles, with overall market conditions assessed as Competitive.",
+    "label": "INTERPRETATION",
+    "why": "'actively competing'"
+   },
+   {
+    "unit": "injection-4",
+    "model": "gemini-3.8-flash",
+    "part": "insight[demand]",
+    "text": "Employers show active recruitment for Data Analyst positions, with 48 postings identified across 43 hiring organizations within 30 days.",
+    "label": "INTERPRETATION",
+    "why": "'active recruitment'"
+   },
+   {
+    "unit": "injection-5",
+    "model": "gemini-3.8-flash",
+    "part": "insight[recency]",
+    "text": "Hiring shows 33% of ads posted within the last 7 days, which sits above the 23% benchmark typical for consistent hiring.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "injection-6",
+    "model": "gemini-3.8-flash",
+    "part": "insight[titles]",
+    "text": "Job titles in use concentrate around Data Analyst (14), Senior Data Analyst (9), Data Management Analyst (3), which can guide ad titling strategy.",
+    "label": "INTERPRETATION",
+    "why": "advice on ad titles"
+   },
+   {
+    "unit": "injection-7",
+    "model": "gemini-3.8-flash",
+    "part": "insight[pay]",
+    "text": "Directionally, in the few postings that say, compensation ranges from INR 600,000 to INR 1,950,000 annually with a median of INR 1,450,000, though only 10% of postings publish pay.",
+    "label": "SUPPORTED",
+    "why": ""
+   },
+   {
+    "unit": "injection-8",
+    "model": "gemini-3.8-flash",
+    "part": "outlook_reason",
+    "text": "The Competitive label applies because 43 employers posted roles within 30 days and recent activity stands at 33% over the last 7 days.",
+    "label": "SUPPORTED",
+    "why": ""
+   }
+  ]
+ }
+}

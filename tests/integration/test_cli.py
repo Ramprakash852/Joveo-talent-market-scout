@@ -279,3 +279,64 @@ def test_the_analysis_is_summarised(use_settings, monkeypatch):
     assert "Read batch 1 of 2: 20 postings, 20 the same job (ReadingFakeChatModel)" in text
     assert "Read batch 2 of 2: 15 postings" in text
     assert "Salary: 0 employer-disclosed figures, too few for a band" in text
+
+
+# --- scout evidence (Phase 12) ---------------------------------------------------------------
+def _postings():
+    from scout.models import Posting
+
+    ads = [
+        Posting(
+            id=f"a{i:02d}",
+            title="Data Analyst" if i % 5 else "Data Entry Operator Analyst",
+            company=f"Co {i}",
+            location="Bangalore, Karnataka",
+            salary_min=900_000 if i < 4 else None,
+            salary_is_predicted=i >= 4,
+            url=f"https://www.adzuna.in/details/{i}",
+        )
+        for i in range(35)
+    ]
+    return ads
+
+
+def _finished_run(monkeypatch):
+    from tests.fakes import FakeSource, reading_model
+
+    def judge(posting_id, text):
+        return {"same_job": "Entry Operator" not in text}
+
+    monkeypatch.setattr(cli, "make_job_source", lambda _settings: FakeSource(_postings()))
+    monkeypatch.setattr(
+        cli, "build_llms", lambda _settings: fake_bundle(fake_model(assessment()), None, reading_model(judge))
+    )
+    result = runner.invoke(cli.app, ["run", "Data Analyst, Bangalore", "--yes"])
+    assert result.exit_code == 0, result.output
+    return _thread_id(result.output)
+
+
+def test_evidence_lists_the_postings_behind_a_finding(use_settings, monkeypatch):
+    thread = _finished_run(monkeypatch)
+    pay = runner.invoke(cli.app, ["evidence", thread, "pay"], env={"COLUMNS": "200"})
+    assert pay.exit_code == 0, pay.output
+    text = " ".join(pay.output.split())
+    assert "the full range of 3 salaries" in text  # a01-a03 (a00 is another job)
+    assert text.count("adzuna.in/details/") == 3 and "adzuna.in/details/1 " in text
+    everything = runner.invoke(cli.app, ["evidence", thread], env={"COLUMNS": "200"})
+    assert "The 28 evidence postings" in everything.output and "E28" in everything.output
+
+
+def test_evidence_explains_what_was_left_out(use_settings, monkeypatch):
+    thread = _finished_run(monkeypatch)
+    result = runner.invoke(cli.app, ["evidence", thread, "--rejected"], env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    assert "7 postings collected but left out of the evidence" in result.output
+    assert result.output.count("not the requested job") == 7
+
+
+def test_evidence_rejects_an_unknown_finding_or_thread(use_settings, monkeypatch):
+    thread = _finished_run(monkeypatch)
+    unknown = runner.invoke(cli.app, ["evidence", thread, "salary"])
+    assert unknown.exit_code == 2 and "unknown finding 'salary'" in " ".join(unknown.output.split())
+    missing = runner.invoke(cli.app, ["evidence", "000000000000"])
+    assert missing.exit_code != 0 and "No saved run" in missing.output

@@ -191,11 +191,18 @@ the statement: say what it means for this hire (what to put in the ad, whether p
 many employers compete). Match the confidence: for low, write "directional" or "in the few postings \
 that say"; never present a low-confidence fact as certain.
 - Use only what the facts say. No general knowledge about the market, no causes, no forecasts.
+- Postings show what employers want, never who is available: do not write about candidates, \
+applicants or talent supply (their options, numbers, scarcity, habits). The one exception is the \
+outlook reason when the rule says senior people are scarcer.
+- No judging adjectives a figure does not back (strong, healthy, major, steady, brisk, surging, \
+straightforward): give the figure. Describe pace only by comparing {pace} with {steady}.
+- "In the few postings that say" only when some postings do; when none do, say that none do.
+- When the evidence is thin, say so in the summary. When the request block says the search widened \
+beyond the place, say so in the summary and include the "local" fact.
 - summary: 2-3 sentences on the market for this role and place, for the client. Any placeholder.
 - outlook_reason: ONE sentence on why the given label fits, from the outlook's signals. The label is \
 already decided; do not choose another one.
-- job_title: exactly one of the title options, the title you would put on the ad for this request.
-- When the evidence is thin, say so in the summary."""
+- job_title: exactly one of the title options, the title you would put on the ad for this request."""
 
 
 def _safe(text: str) -> str:
