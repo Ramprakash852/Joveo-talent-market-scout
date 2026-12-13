@@ -149,12 +149,25 @@ def test_the_funnel_counts_overlap_as_fetched_but_not_unique(settings):
     assert (funnel.fetched, funnel.unique) == (70, 35)
 
 
-def test_the_search_runs_once_even_when_the_broaden_loop_comes_back(settings):
-    source = FakeSource(postings(5))  # too few: the router broadens twice (broaden is still a stub)
+def test_a_thin_market_climbs_the_ladder_and_each_search_runs_once(settings):
+    source = FakeSource(postings(5))  # too few: the router broadens twice
     _, out = run_graph(settings, source)
-    assert out.value["broaden_count"] == 2
-    assert len(source.calls) == 1  # the guard: an answered tool call is not run again (D47)
-    assert len([m for m in out.value["messages"] if isinstance(m, ToolMessage)]) == 1
+    state = out.value
+    assert state["broaden_count"] == 2
+    # Look further back, then the place: these postings carry no area path, so no region is
+    # known and the place step goes to the whole country.
+    assert [(c.where, c.scope, c.max_days_old) for c in source.calls] == [
+        ("Bangalore", "city", 30),
+        ("Bangalore", "city", 60),
+        ("India", "country", 60),
+    ]
+    tool_results = [m for m in state["messages"] if isinstance(m, ToolMessage)]
+    assert [m.tool_call_id for m in tool_results] == [f"search-plan-{n}-call" for n in range(3)]  # once each
+    assert [a.relevant_after for a in state["search_attempts"]] == [5, 5, 5]
+    notes = " ".join(state["assumptions"])
+    assert "Only 5 postings matched the job titles (need 30): searched the last 60 days" in notes
+    assert "searched all of India (its region is not known)" in notes
+    assert state["search_plan"].max_calls == 2  # a broadened search has its own call cap
 
 
 def test_a_fatal_api_error_stops_broadening_and_is_recorded(settings):

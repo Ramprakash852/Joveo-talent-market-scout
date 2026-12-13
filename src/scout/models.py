@@ -193,6 +193,9 @@ class RunPolicy(_Model):
     target_postings: int = Field(default=150, ge=10, le=500)  # how many postings a search tries to collect
     min_relevant_postings: int = Field(default=30, ge=1)
     max_broaden_attempts: int = Field(default=2, ge=0, le=2)  # the assessment allows at most two
+    broaden_days_old: int = Field(default=60, ge=1, le=90)  # first broadening step: look further back
+    broaden_max_calls: int = Field(default=2, ge=1, le=4)  # job-API calls one broadened search may spend
+    first_search_max_calls: int = Field(default=3, ge=1, le=10)  # 3 + 2 + 2 = 7 of the 8-call run budget
     batch_size: int = Field(default=20, ge=1, le=50)
     min_disclosed_salaries: int = Field(default=3, ge=1)
     max_brief_attempts: int = Field(default=2, ge=1, le=3)
@@ -224,6 +227,10 @@ class SearchPlan(SearchCall):
     scope: LocationScope
     max_days_old: int
     target_postings: int
+    max_calls: int | None = None  # job-API calls this search may spend (D60); None: only the run's budget
+    # Window step only: the page each title starts at. Results are newest first, so a longer
+    # window begins with the ads the shorter one already returned (D60).
+    first_pages: dict[str, int] = Field(default_factory=dict)
 
     def titles(self) -> list[str]:
         return [q.title for q in self.queries]
@@ -275,14 +282,16 @@ class Posting(_Model):
     category: str | None = None
     source: str = "adzuna"
     matched_query: str | None = None
+    repost_of: str | None = None  # the kept copy's id when this is the same ad posted again (D58)
 
 
 class Funnel(_Model):
     """How many postings survived each step. Printed in the brief's run notes."""
 
-    fetched: int = 0
-    unique: int = 0
-    relevant_prescreen: int = 0  # cheap title check; drives the "enough postings?" decision
+    fetched: int = 0  # results returned by the job API, before any de-duplication
+    unique: int = 0  # distinct posting ids
+    reposts: int = 0  # the same ad posted again (D58): kept in state, never counted or analysed
+    relevant_prescreen: int = 0  # distinct postings matching an approved title (D59): the "enough?" check
     relevant_llm: int | None = None  # set after the LLM reads each posting
     with_disclosed_salary: int | None = None
 
@@ -310,6 +319,7 @@ class SearchAttempt(_Model):
     max_days_old: int
     queries: list[QueryResult]
     new_postings: int
+    relevant_after: int = 0  # the "enough?" count after this attempt, e.g. 12 -> 21 -> 25
 
 
 # Every model that can appear inside graph state (checkpoint serializer allow-list).

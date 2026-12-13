@@ -532,3 +532,19 @@ def test_the_source_never_shows_its_keys(tmp_path):
 )
 def test_pages_to_fetch(total, wanted, pages):
     assert pages_to_fetch(total, wanted) == pages
+
+
+@pytest.mark.parametrize(
+    ("start", "total", "wanted", "pages"),
+    [
+        (2, 120, 150, [3]),  # 30 days had 63: start at page 2, continue in order
+        (2, 88, 150, []),  # 88 results: page 2 is the last
+        (3, 500, 50, [4]),  # 50 more wanted: one more page
+        (3, 500, 60, [4, 5]),
+        (2, 5000, 1000, list(range(3, 21))),  # never past MAX_PAGE
+    ],
+)
+def test_pages_after_a_later_start(start, total, wanted, pages):
+    from scout.tools import pages_after
+
+    assert pages_after(start, total, wanted) == pages

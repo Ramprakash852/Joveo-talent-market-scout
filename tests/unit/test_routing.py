@@ -5,7 +5,7 @@ from __future__ import annotations
 from langgraph.graph import END
 from langgraph.types import Send
 
-from scout.models import Funnel, HiringRequest, Posting, RunPolicy
+from scout.models import Funnel, HiringRequest, JobQuery, Posting, RunPolicy, SearchPlan
 from scout.routing import (
     make_batches,
     route_after_assess,
@@ -23,6 +23,16 @@ def _postings(n: int) -> list[Posting]:
 
 
 REQUEST = HiringRequest(role="Data Analyst", location="Bangalore", country_code="in", currency="INR")
+
+
+def _plan(scope="city", days=30) -> SearchPlan:
+    return SearchPlan(
+        queries=[JobQuery(title="Data Analyst", match="title")],
+        where="Bangalore" if scope != "country" else "India",
+        scope=scope,
+        max_days_old=days,
+        target_postings=150,
+    )
 
 
 # --- Decision 1: clarify or skip -------------------------------------------------------
@@ -58,9 +68,39 @@ def test_plan_review_is_skipped_only_with_yes():
 
 # --- Decision 2: enough postings or broaden -------------------------------------------
 def test_too_few_postings_with_retries_left_broadens():
-    state = {"policy": POLICY, "funnel": Funnel(relevant_prescreen=12), "broaden_count": 1}
+    state = {
+        "policy": POLICY,
+        "funnel": Funnel(relevant_prescreen=12),
+        "broaden_count": 1,
+        "search_plan": _plan(),
+    }
     assert should_broaden(state) is True
     assert route_after_collect(state) == "broaden_search"
+
+
+def test_29_broadens_and_30_does_not():
+    base = {"policy": POLICY, "broaden_count": 0, "search_plan": _plan()}
+    assert should_broaden({**base, "funnel": Funnel(relevant_prescreen=29)}) is True
+    assert should_broaden({**base, "funnel": Funnel(relevant_prescreen=30)}) is False
+
+
+def test_nothing_left_to_widen_never_broadens():
+    state = {"policy": POLICY, "funnel": Funnel(relevant_prescreen=0), "broaden_count": 0}
+    assert should_broaden({**state, "search_plan": _plan("country", 60)}) is False  # widest already
+    assert should_broaden({**state, "search_plan": _plan("country", 30)}) is True  # the window is left
+    assert should_broaden(state) is False  # no plan at all
+
+
+def test_reposts_are_never_analysed():
+    postings = [Posting(id="a", title="Data Analyst"), Posting(id="b", title="Data Analyst", repost_of="a")]
+    state = {
+        "policy": POLICY,
+        "funnel": Funnel(relevant_prescreen=40),
+        "broaden_count": 0,
+        "postings": postings,
+    }
+    [send] = route_after_collect(state)
+    assert [p["id"] for p in send.arg["postings"]] == ["a"]
 
 
 def test_retry_limit_reached_continues_with_what_we_have():

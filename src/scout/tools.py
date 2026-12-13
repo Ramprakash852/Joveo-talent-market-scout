@@ -59,6 +59,14 @@ def pages_to_fetch(total_matches: int, wanted: int) -> list[int]:
     return [1 + math.floor(i * step + 0.5) for i in range(1, needed)]  # round half up, ascending
 
 
+def pages_after(start: int, total_matches: int, wanted: int) -> list[int]:
+    """Pages after a start page other than 1 (the window step): the next ones in order,
+    enough for `wanted` more postings, never past the last page or MAX_PAGE."""
+    last = min(math.ceil(total_matches / PAGE_SIZE), MAX_PAGE)
+    extra = math.ceil(max(wanted, 0) / PAGE_SIZE)
+    return list(range(start + 1, min(last, start + extra) + 1))
+
+
 def run_search(
     source: JobSource,
     country: str,
@@ -70,28 +78,52 @@ def run_search(
     """Run each title query until the plan's target is reached. Returns (summary, artifact).
 
     The first query always runs; later ones only while the target is not yet reached.
-    A fatal error (bad key, quota, an outage that survived a retry) stops the remaining
-    queries; a rejected query skips only itself. Postings found by more than one query
-    (or on two overlapping pages) are kept once (by id).
+    Every search stops at its call cap (plan.max_calls, D60): a normal limit, not an error.
+    A title may start at a later page (plan.first_pages: the window step skips the newest
+    pages, which the shorter window already returned). A fatal error (bad key, quota, an
+    outage that survived a retry) stops the remaining queries; a rejected query skips only
+    itself. Postings found by more than
+    one query (or on two overlapping pages) are kept once (by id).
     """
     found: dict[str, Posting] = {}
     results: list[QueryResult] = []
     errors: list[str] = []
     fatal = False
+    calls = 0
+
+    def at_cap() -> bool:
+        return plan.max_calls is not None and calls >= plan.max_calls
+
     for index, query in enumerate(queries):
         remaining = plan.target_postings - len(found)
-        if fatal or (index > 0 and remaining <= 0):
-            reason = "stopped after an earlier error" if fatal else "target already reached"
+        reason = None
+        if fatal:
+            reason = "stopped after an earlier error"
+        elif index > 0 and remaining <= 0:
+            reason = "target already reached"
+        elif at_cap():
+            reason = "call limit for this search reached"
+        if reason:
             results.append(QueryResult(title=query.title, match=query.match, skipped=reason))
             continue
         got: list[Posting] = []
         pages: list[int] = []
         total: int | None = None
         error: str | None = None
+        start = plan.first_pages.get(query.title.casefold(), 1)
         try:
-            first = source.search(_query(country, query, where, plan, page=1, run_id=run_id))
-            got, pages, total = list(first.postings), [1], first.total_matches
-            for page in pages_to_fetch(total, remaining):
+            calls += 1
+            first = source.search(_query(country, query, where, plan, page=start, run_id=run_id))
+            got, pages, total = list(first.postings), [start], first.total_matches
+            following = (
+                pages_to_fetch(total, remaining)
+                if start == 1
+                else pages_after(start, total, remaining - len(first.postings))
+            )
+            for page in following:
+                if at_cap():
+                    break
+                calls += 1
                 got += source.search(_query(country, query, where, plan, page=page, run_id=run_id)).postings
                 pages.append(page)
         except JobSourceError as exc:  # keep what this query already returned

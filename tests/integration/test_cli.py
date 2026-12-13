@@ -245,3 +245,15 @@ def test_doctor_shows_the_job_source_calls_and_recordings(use_settings):
     assert "Jobs source" in result.output and "offline" in result.output
     assert "0 in total, 0 today" in result.output
     assert "offline recordings (none found)" in result.output
+
+
+def test_each_search_and_each_broadening_step_is_shown(use_settings):
+    result = runner.invoke(
+        cli.app, ["run", "Data Analyst, Bangalore", "--yes"]
+    )  # no recordings: nothing found
+    assert result.exit_code == 0, result.output
+    text = " ".join(result.output.split())  # Rich wraps long lines
+    assert "Bangalore (city), last 30 days: 0 postings not seen before" in text
+    assert "Only 0 postings matched the job titles (need 30): searched the last 60 days" in text
+    assert "searched all of India (its region is not known)" in text
+    assert "India (country), last 60 days" in text

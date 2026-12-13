@@ -8,8 +8,10 @@ review_plan  Optional pause (skipped with --yes): the user approves or edits the
              interrupt() plus a pure merge of the edits, so re-running it on resume is safe.
 
 fetch_postings  Not a function here: a ToolNode that runs the approved search_jobs call (tools.py).
-collect_postings  Reads that call's result, merges postings and records the attempt.
-broaden_search  Still a stub (Phase 8): it counts the attempt without a new search.
+collect_postings  Reads that call's result, merges postings, marks reposts (D58), counts the
+                  postings matching an approved title (D59) and records the attempt.
+broaden_search  Pure (no LLM, no I/O): the next step of the broadening ladder (D60,
+                broadening.py) as a new planned call, which the ToolNode then runs once.
 """
 
 from __future__ import annotations
@@ -22,8 +24,11 @@ from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 from pydantic import ValidationError
 
-from scout.analysis.postings import fold as _fold
+from scout.analysis.postings import levels as _levels
+from scout.analysis.postings import same_place
 from scout.analysis.postings import words as _words
+from scout.analysis.screening import mark_reposts, matches_search
+from scout.broadening import next_search
 from scout.errors import ConfigError, LLMOutputError
 from scout.models import (
     Funnel,
@@ -44,18 +49,6 @@ from scout.tools import SEARCH_TOOL, search_jobs
 log = logging.getLogger(__name__)
 
 MAX_TITLE_CHARS = 80
-# Seniority words, folded (no accents), mapped to a level family. Only clear markers:
-# "Staff Nurse", "Head Chef" or "Lead Generation Specialist" are job titles, not seniority.
-# Variants with a seniority prefix like "Lead Data Analyst" are dropped anyway: they are
-# covered by the plain title (see validate_plan).
-_LEVELS = {
-    "senior": "senior", "sr": "senior", "snr": "senior",
-    "junior": "entry", "jr": "entry", "graduate": "entry", "intern": "entry", "internship": "entry",
-    "trainee": "entry", "apprentice": "entry", "praktikant": "entry", "werkstudent": "entry",
-    "stagiaire": "entry", "stagiair": "entry", "becario": "entry", "estagiario": "entry",
-    "stazysta": "entry", "tirocinante": "entry", "entrylevel": "entry",
-    "pleno": "mid", "midlevel": "mid",
-}  # fmt: skip
 
 
 class PlanError(ValueError):
@@ -63,26 +56,12 @@ class PlanError(ValueError):
 
 
 # --- Pure helpers (unit-tested without a graph) -----------------------------------------
-def _levels(title: str) -> frozenset[str]:
-    return frozenset(_LEVELS[w] for w in _words(title) if w in _LEVELS)
-
-
 def _clean(title: str) -> str:
     """Normalise spaces; '' (= drop) for titles with no letter or too long to be a title."""
     title = re.sub(r"\s+", " ", title).strip()
     if not re.search(r"[^\W\d_]", title) or len(title) > MAX_TITLE_CHARS:
         return ""
     return title
-
-
-def _place_head(place: str) -> str:
-    return _fold(place.split(",")[0]).strip()
-
-
-def same_place(proposed: str, requested: str) -> bool:
-    """The same place, possibly written more precisely: 'Bangalore, Karnataka' for 'Bangalore'.
-    'Austin, Texas' for 'Texas' or 'York' for 'New York' are NOT the same place."""
-    return bool(proposed.strip()) and _place_head(proposed) == _place_head(requested)
 
 
 def check_plan_call(message: AIMessage) -> None:
@@ -245,6 +224,7 @@ def plan_search(state: ScoutState, runtime: Runtime[ScoutContext]) -> dict:
         notes = ["The planner gave no usable search plan, so the search uses the role title only"]
     # LLMUnavailableError is not caught: the run stops before this node and `scout resume` retries it.
     # Window, place and titles are not repeated in the notes: the brief reads them from search_plan.
+    plan = plan.model_copy(update={"max_calls": policy.first_search_max_calls})  # leaves calls for broadening
     return {
         "search_plan": plan,
         "messages": [plan_message(plan, attempt=state.get("broaden_count", 0))],
@@ -280,12 +260,19 @@ def search_result(state: ScoutState, attempt: int) -> ToolMessage | None:
     )
 
 
-def collect_postings(state: ScoutState) -> dict:
-    """Merge this attempt's postings into the run's (by id) and record what the search did.
+def approved_titles(state: ScoutState) -> list[str]:
+    """Every title the run has searched or plans to search (they were approved at review)."""
+    titles = [
+        q.title for a in state.get("search_attempts", []) for q in SearchAttempt.model_validate(a).queries
+    ]
+    titles += SearchPlan.model_validate(state["search_plan"]).titles()
+    return list(dict.fromkeys(titles))
 
-    Phase 8 adds near-duplicate removal and the relevance pre-screen; until then every
-    unique posting counts as relevant for the "enough postings?" decision.
-    """
+
+def collect_postings(state: ScoutState) -> dict:
+    """Merge this attempt's postings into the run's (by id), mark reposts again over the whole
+    collection (D58), count the postings that match an approved title (D59: the number the
+    "enough postings?" decision reads) and record what the search did."""
     attempt = state.get("broaden_count", 0)
     funnel = state.get("funnel") or Funnel()
     result = search_result(state, attempt)
@@ -296,6 +283,11 @@ def collect_postings(state: ScoutState) -> dict:
     known = {p.id: p for p in (Posting.model_validate(p) for p in state.get("postings", []))}
     added = [p for p in new if p.id not in known]
     known.update({p.id: p for p in added})
+    postings = mark_reposts(known.values())
+    distinct = [p for p in postings if p.repost_of is None]
+    request = HiringRequest.model_validate(state["request"])
+    titles = approved_titles(state)
+    counted = sum(matches_search(p, titles, request.seniority) for p in distinct)
     plan = SearchPlan.model_validate(state["search_plan"])
     queries = [QueryResult.model_validate(q) for q in artifact.get("queries", [])]
     record = SearchAttempt(
@@ -306,14 +298,16 @@ def collect_postings(state: ScoutState) -> dict:
         max_days_old=plan.max_days_old,
         queries=queries,
         new_postings=len(added),
+        relevant_after=counted,
     )
     update: dict = {
-        "postings": list(known.values()),
+        "postings": postings,
         "funnel": funnel.model_copy(
             update={
                 "fetched": funnel.fetched + sum(q.fetched for q in queries),  # before any de-duplication
                 "unique": len(known),
-                "relevant_prescreen": len(known),
+                "reposts": len(postings) - len(distinct),
+                "relevant_prescreen": counted,
             }
         ),
         "search_attempts": [record],
@@ -325,5 +319,27 @@ def collect_postings(state: ScoutState) -> dict:
 
 
 def broaden_search(state: ScoutState) -> dict:
-    """STUB: only counts the attempt. Phase 8 lets the LLM choose broader queries."""
-    return {"broaden_count": state.get("broaden_count", 0) + 1}
+    """Search again, wider: the next step of the ladder (D60) as a new planned tool call.
+
+    Pure (no LLM, no I/O), so re-running it on resume is safe. The new call gets the next
+    attempt number, so the ToolNode runs it exactly once and earlier calls stay as they were.
+    """
+    funnel = state.get("funnel") or Funnel()
+    step = next_search(
+        SearchPlan.model_validate(state["search_plan"]),
+        HiringRequest.model_validate(state["request"]),
+        [SearchAttempt.model_validate(a) for a in state.get("search_attempts", [])],
+        [Posting.model_validate(p) for p in state.get("postings", [])],
+        state.get("policy") or RunPolicy(),
+        relevant=funnel.relevant_prescreen,
+    )
+    if step is None:  # the router checks can_widen first, so reaching this is a bug
+        raise RuntimeError("broaden_search ran with nothing left to widen")
+    wider, note = step
+    attempt = state.get("broaden_count", 0) + 1
+    return {
+        "broaden_count": attempt,
+        "search_plan": wider,
+        "messages": [plan_message(wider, attempt=attempt)],
+        "assumptions": [note],
+    }

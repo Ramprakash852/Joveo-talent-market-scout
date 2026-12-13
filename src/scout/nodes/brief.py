@@ -29,7 +29,7 @@ def render_brief(state: ScoutState) -> dict:
             "",
             f"- **Request:** {state.get('raw_request', '')}",
             f"- **Search attempts:** {1 + broadened} (broadened {broadened} times)",
-            f"- **Relevant postings:** {funnel.relevant_prescreen}",
+            f"- **Postings matching the job titles:** {funnel.relevant_prescreen}",
             "",
             "_Phase 4 skeleton: every node and edge is wired; real logic arrives phase by phase._",
         ]

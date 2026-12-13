@@ -17,6 +17,16 @@ _SPACES = re.compile(r"\s+")
 _SURROGATE = re.compile("[\ud800-\udfff]")
 _WORD = re.compile(r"[^\W_]+[+#]*")  # letters/digits, keeping "C++" and "C#" distinct from "C"
 _TRACKING = {"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "adref"}
+# Seniority words, folded (no accents), mapped to a level family. Only clear markers:
+# "Staff Nurse", "Head Chef" or "Lead Generation Specialist" are job titles, not seniority.
+LEVEL_WORDS = {
+    "senior": "senior", "sr": "senior", "snr": "senior",
+    "junior": "entry", "jr": "entry", "graduate": "entry", "intern": "entry", "internship": "entry",
+    "trainee": "entry", "apprentice": "entry", "praktikant": "entry", "werkstudent": "entry",
+    "stagiaire": "entry", "stagiair": "entry", "becario": "entry", "estagiario": "entry",
+    "stazysta": "entry", "tirocinante": "entry", "entrylevel": "entry",
+    "pleno": "mid", "midlevel": "mid",
+}  # fmt: skip
 
 
 def clean_text(text: str | None) -> str:
@@ -63,3 +73,18 @@ def title_matches(query: str, title: str) -> bool:
     """True when every word of the query appears in the title, in any order (Adzuna title_only)."""
     wanted = words(query)
     return bool(wanted) and wanted <= words(title)
+
+
+def levels(title: str) -> frozenset[str]:
+    """The seniority families a title names: 'Sr. Data Analyst' -> {'senior'}; none -> empty."""
+    return frozenset(LEVEL_WORDS[w] for w in words(title) if w in LEVEL_WORDS)
+
+
+def place_head(place: str) -> str:
+    return fold(place.split(",")[0]).strip()
+
+
+def same_place(proposed: str, requested: str) -> bool:
+    """The same place, possibly written more precisely: 'Bangalore, Karnataka' for 'Bangalore'.
+    'Austin, Texas' for 'Texas' or 'York' for 'New York' are NOT the same place."""
+    return bool(proposed.strip()) and place_head(proposed) == place_head(requested)

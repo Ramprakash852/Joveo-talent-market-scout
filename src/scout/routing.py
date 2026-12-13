@@ -14,7 +14,8 @@ from typing import Any, Literal
 from langgraph.graph import END
 from langgraph.types import Send
 
-from scout.models import Posting, RunPolicy
+from scout.broadening import can_widen
+from scout.models import Posting, RunPolicy, SearchPlan
 from scout.state import ScoutState
 
 
@@ -45,10 +46,13 @@ def should_broaden(state: ScoutState) -> bool:
         return False  # quota or auth failure: more searches would fail as well
     policy = _policy(state)
     funnel = state.get("funnel")
-    relevant = funnel.relevant_prescreen if funnel else 0
+    relevant = funnel.relevant_prescreen if funnel else 0  # distinct postings matching a title (D59)
+    plan = state.get("search_plan")
     return (
         relevant < policy.min_relevant_postings
         and state.get("broaden_count", 0) < policy.max_broaden_attempts
+        and plan is not None
+        and can_widen(SearchPlan.model_validate(plan), policy)  # the same rule broaden_search follows
     )
 
 
@@ -67,7 +71,8 @@ def route_after_collect(state: ScoutState) -> str | list[Send]:
     """Broaden the search, or fan out one analyse_batch task per batch, or go straight to aggregate."""
     if should_broaden(state):
         return "broaden_search"
-    batches = make_batches(state.get("postings", []), _policy(state).batch_size)
+    distinct = [p for p in state.get("postings", []) if Posting.model_validate(p).repost_of is None]
+    batches = make_batches(distinct, _policy(state).batch_size)  # reposts are never analysed (D58)
     if not batches:
         return "aggregate_market"  # zero postings: nothing to analyse, the brief explains why
     return [Send("analyse_batch", {"batch_id": i, "postings": batch}) for i, batch in enumerate(batches)]

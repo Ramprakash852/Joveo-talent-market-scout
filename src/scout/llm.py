@@ -2,7 +2,7 @@
 
 Roles (docs/DECISIONS.md D21):
   reason  - intake (read the request): Gemini flash-lite (thinking "medium") -> Groq gpt-oss-120b
-  plan    - search planning and broadening (tool calls): the same two models, as its own role
+  plan    - search planning (a search_jobs tool call): the same two models, as its own role
   extract - per-posting analysis:  Gemini flash-lite (thinking "minimal") -> Groq gpt-oss-20b
   brief   - the narrative:         Gemini 3.8 flash (thinking "low") -> flash-lite -> gpt-oss-120b
 

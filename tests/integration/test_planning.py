@@ -11,14 +11,15 @@ from scout.errors import LLMUnavailableError
 from scout.graph import build_graph, open_checkpointer
 from scout.models import SearchPlan
 from scout.state import ScoutContext, initial_state
-from tests.fakes import FakeSource, assessment, failing_model, fake_bundle, fake_model, plan_reply
+from tests.fakes import FakeSource, assessment, failing_model, fake_bundle, fake_model, plan_reply, postings
 
 
 class Run:
     def __init__(self, settings):
         self.settings = settings
         self.graph = build_graph(open_checkpointer(settings.checkpoint_db))
-        self.source = FakeSource()  # shared across invokes, so tests can see what was searched
+        # Shared across invokes, so tests can see what was searched; 40 postings: no broadening.
+        self.source = FakeSource(postings(40))
 
     def start(self, thread, planner, *, review=True, request="Data Analyst, Bangalore"):
         state = initial_state(request, self.settings.run_policy(), auto_approve_plan=not review)

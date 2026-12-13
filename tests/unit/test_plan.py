@@ -260,6 +260,8 @@ def test_the_tool_arguments_are_exactly_the_models_decision():
         "scope",
         "max_days_old",
         "target_postings",
+        "max_calls",
+        "first_pages",
     }
 
 

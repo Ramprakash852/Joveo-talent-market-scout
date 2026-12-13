@@ -4,8 +4,9 @@ A human-in-the-loop AI agent, built with **LangGraph** and **LangChain**, that t
 ("Data Analyst, Bangalore") into a short, evidence-backed talent market brief: how many jobs are open,
 what they pay, which skills employers ask for, and how hard the role will be to hire.
 
-> **Status: Phase 7 of 15.** Intake, the clarification pause, search planning, the plan-review pause and
-> the job search (live Adzuna API or offline recordings) are real; analysis and the brief are still stubs (a *walking skeleton*: every node and routing
+> **Status: Phase 8 of 15.** Intake, the clarification pause, search planning, the plan-review pause, the
+> job search (live Adzuna API or offline recordings), repost removal and search broadening are real;
+> analysis and the brief are still stubs (a *walking skeleton*: every node and routing
 > decision exists and is filled in phase by phase). See [docs/DECISIONS.md](docs/DECISIONS.md) for the
 > design decisions and trade-offs.
 
@@ -68,6 +69,12 @@ and the place you asked for.
 
 Exit codes: `0` brief produced, `1` error, `2` usage or configuration, `3` stopped without a brief
 (e.g. a country the job data does not cover), `130` interrupted. After any stop, the run can be resumed.
+
+**Searching again.** The same ad posted twice (same title, company and place, near-identical text)
+counts once. If fewer than 30 distinct postings match the job titles, the agent searches again, at
+most twice: first further back (60 days, same place), then a wider place (a city's region, read from
+the postings found, or the whole country). Every step is shown and written to the run notes, e.g.
+*Only 4 postings matched the job titles (need 30): widened the area from Austin to Texas*.
 
 **Job data.** `JOBS_SOURCE=adzuna` searches the live Adzuna API: up to 50 postings per page, newest
 first, until the plan's target is reached, with at most 8 calls per run (`ADZUNA_MAX_CALLS_PER_RUN`) and

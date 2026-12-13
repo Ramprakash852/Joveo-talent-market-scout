@@ -170,19 +170,28 @@ def _describe(update: Any) -> None:
     if isinstance(plan, SearchPlan):
         console.print(Text(f"    Plan: {_plan_line(plan)}", style="cyan"))
     for attempt in update.get("search_attempts") or []:
-        console.print(Text(f"    Searched {attempt.source}:", style="cyan"))
+        console.print(
+            Text(
+                f"    Searched {attempt.source}, {attempt.where} ({attempt.scope}), "
+                f"last {attempt.max_days_old} days: {attempt.new_postings} postings not seen before",
+                style="cyan",
+            )
+        )
         for query in attempt.queries:
             if query.skipped or query.error:
                 detail = query.skipped or f"failed: {query.error}"
             else:
-                detail = (
-                    f"{query.fetched} of {query.total_matches} matches, {query.new} new (pages {query.pages})"
-                )
+                detail = f"{query.fetched} of {query.total_matches} matches (pages {query.pages})"
             console.print(Text(f"      {query.title}: {detail}", style="cyan"))
     funnel = update.get("funnel")
     if update.get("search_attempts") and funnel is not None:
+        distinct = funnel.unique - funnel.reposts
         console.print(
-            Text(f"    Postings so far: {funnel.unique} unique ({funnel.fetched} fetched)", style="cyan")
+            Text(
+                f"    Postings so far: {distinct} distinct ({funnel.fetched} fetched, "
+                f"{funnel.reposts} reposts); {funnel.relevant_prescreen} match the job titles",
+                style="cyan",
+            )
         )
     for error in update.get("fetch_errors") or []:
         console.print(Text(f"    search problem: {error}", style="yellow"))

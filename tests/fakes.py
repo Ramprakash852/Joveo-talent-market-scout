@@ -157,7 +157,7 @@ def adzuna_result(i: int, title: str = "Data Analyst", **extra: Any) -> dict[str
         "created": f"2026-12-{10 - (i % 9):02d}T09:00:00Z",
         "redirect_url": f"https://www.adzuna.in/details/{1000 + i}?utm_medium=api&utm_source=APPID123",
         "adref": "eyJhbGciOi.tracking.token",
-        "company": {"display_name": f"Company {i % 5}", "__CLASS__": "Adzuna::API::Response::Company"},
+        "company": {"display_name": f"Company {i}", "__CLASS__": "Adzuna::API::Response::Company"},
         "location": {"display_name": "Bangalore, Karnataka", "area": ["India", "Karnataka", "Bangalore"]},
         "category": {"label": "IT Jobs", "tag": "it-jobs"},
         "salary_is_predicted": "0",
