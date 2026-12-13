@@ -20,9 +20,21 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, TypedDict
 
+from langchain_core.messages import AnyMessage
+from langgraph.graph.message import add_messages
+
 from scout.config import Settings
 from scout.llm import LLMBundle
-from scout.models import Funnel, HiringRequest, Posting, QAPair, Question, RequestOverrides, RunPolicy
+from scout.models import (
+    Funnel,
+    HiringRequest,
+    Posting,
+    QAPair,
+    Question,
+    RequestOverrides,
+    RunPolicy,
+    SearchPlan,
+)
 
 
 class ScoutState(TypedDict, total=False):
@@ -43,6 +55,8 @@ class ScoutState(TypedDict, total=False):
     abort_reason: str | None  # set when the request cannot be served (e.g. unsupported market)
 
     # --- Search (Phases 6-8) ---
+    search_plan: SearchPlan  # the validated plan (= the search_jobs call), possibly edited by the user
+    messages: Annotated[list[AnyMessage], add_messages]  # ONLY the search tool calls and their results
     broaden_count: int  # how many times we broadened the search (at most policy.max_broaden_attempts)
     api_fatal: bool  # quota/auth failure: stop fetching, finish with what we have
     fetch_errors: Annotated[list[str], operator.add]

@@ -188,11 +188,70 @@ class RunPolicy(_Model):
     """
 
     max_clarification_rounds: int = Field(default=2, ge=0, le=3)
+    max_queries: int = Field(default=3, ge=1, le=5)  # title variants per search (each costs API calls)
+    max_days_old: int = Field(default=30, ge=1, le=90)  # first search window; broadening may widen it
+    target_postings: int = Field(default=150, ge=10, le=500)  # how many postings a search tries to collect
     min_relevant_postings: int = Field(default=30, ge=1)
     max_broaden_attempts: int = Field(default=2, ge=0, le=2)  # the assessment allows at most two
     batch_size: int = Field(default=20, ge=1, le=50)
     min_disclosed_salaries: int = Field(default=3, ge=1)
     max_brief_attempts: int = Field(default=2, ge=1, le=3)
+
+
+# --- Search planning ---------------------------------------------------------------------
+# The plan IS the planner's search_jobs tool call (D18). The tool's arguments are exactly what
+# the model decides (SearchCall: which titles, and where); everything else in the plan is
+# Python's (SearchPlan adds scope, window and target), and the tool reads those from state.
+class JobQuery(_Model):
+    """One job title to search for. JobQuery's descriptions are part of the tool schema the model sees."""
+
+    title: str = Field(description="A job title, without seniority words, places or work modes")
+    match: Literal["title", "keywords"] = Field(
+        description="title: all words must appear in the job title (precise); keywords: anywhere in the ad"
+    )
+
+
+class SearchCall(_Model):
+    """The model's decision, mirroring search_jobs' arguments (a test keeps the two in step)."""
+
+    queries: list[JobQuery]
+    where: str
+
+
+class SearchPlan(SearchCall):
+    """The full plan: the model's call after Python's guardrails, plus what Python owns."""
+
+    scope: LocationScope
+    max_days_old: int
+    target_postings: int
+
+    def titles(self) -> list[str]:
+        return [q.title for q in self.queries]
+
+    def call(self) -> dict:
+        """The tool-call arguments: only the model-facing part of the plan."""
+        return self.model_dump(include=set(SearchCall.model_fields))
+
+
+class PlanReview(_Model):
+    """What a UI sends back from the plan-review pause. All None means: approved as is."""
+
+    titles: list[str] | None = None
+    where: str | None = None
+    scope: LocationScope | None = None
+    max_days_old: Literal[30, 60, 90] | None = None
+
+    @field_validator("where")
+    @classmethod
+    def _blank_where_is_no_change(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @field_validator("titles")
+    @classmethod
+    def _blank_titles_are_dropped(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        return [t.strip() for t in value if t.strip()] or None
 
 
 class Posting(_Model):
@@ -233,6 +292,8 @@ STATE_MODELS: tuple[type[BaseModel], ...] = (
     HiringRequest,
     Question,
     QAPair,
+    SearchPlan,
+    JobQuery,  # nested inside SearchPlan; listed too, so no type is ever blocked on reload
     Posting,
     Funnel,
 )

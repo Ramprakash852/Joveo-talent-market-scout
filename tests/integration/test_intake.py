@@ -38,7 +38,9 @@ class Run:
         self.graph = build_graph(open_checkpointer(settings.checkpoint_db))
 
     def start(self, thread, llm, request="Data Analyst, Bangalore", overrides=None):
-        return self._invoke(initial_state(request, self.settings.run_policy(), overrides), thread, llm)
+        # These tests are about intake, so the plan-review pause is skipped (as with --yes).
+        state = initial_state(request, self.settings.run_policy(), overrides, auto_approve_plan=True)
+        return self._invoke(state, thread, llm)
 
     def answer(self, thread, answers_by_id, llm):
         pending = self.state(thread).interrupts[0]

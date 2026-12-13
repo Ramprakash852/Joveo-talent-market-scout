@@ -10,13 +10,13 @@ from pydantic import BaseModel, SecretStr
 
 from scout import graph as graph_module
 from scout.graph import NODES, build_graph, mermaid, open_checkpointer
-from scout.models import STATE_MODELS, Funnel, Posting, RunPolicy
+from scout.models import STATE_MODELS, Funnel, JobQuery, Posting, RunPolicy
 from scout.state import ScoutContext, ScoutState, initial_state
 from tests.fakes import clear_bundle
 
 
 def _start(settings):
-    return initial_state("Data Analyst, Bangalore", settings.run_policy())
+    return initial_state("Data Analyst, Bangalore", settings.run_policy(), auto_approve_plan=True)
 
 
 def _run(settings, thread_id: str = "t1") -> list[str]:
@@ -56,18 +56,25 @@ def test_finished_state_survives_a_process_restart_without_serializer_warnings(s
     assert not [r for r in caplog.records if "unregistered" in r.getMessage() or "Blocked" in r.getMessage()]
 
 
-def _models_in(hint: typing.Any, found: set[type]) -> set[type]:
+def _our_models_in(hint: typing.Any, found: set[type]) -> set[type]:
+    """Our Pydantic models reachable from a type hint, including models nested in their fields.
+    LangChain's message classes are skipped: they are on LangGraph's built-in safe list."""
     if isinstance(hint, type) and issubclass(hint, BaseModel):
+        if not hint.__module__.startswith("scout") or hint in found:
+            return found
         found.add(hint)
+        for field in hint.model_fields.values():
+            _our_models_in(field.annotation, found)
     for arg in typing.get_args(hint):
-        _models_in(arg, found)
+        _our_models_in(arg, found)
     return found
 
 
 def test_every_model_kept_in_state_is_on_the_serializer_allow_list():
     found: set[type] = set()
     for hint in typing.get_type_hints(ScoutState, include_extras=True).values():
-        _models_in(hint, found)
+        _our_models_in(hint, found)
+    assert JobQuery in found  # the walk reaches nested models
     assert found <= set(STATE_MODELS), f"add to STATE_MODELS: {found - set(STATE_MODELS)}"
 
 

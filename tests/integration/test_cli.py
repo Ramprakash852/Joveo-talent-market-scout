@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 import scout.cli as cli
 from scout import graph as graph_module
-from tests.fakes import assessment, clear_bundle, fake_bundle, fake_model, question
+from tests.fakes import assessment, clear_bundle, default_planner, fake_bundle, fake_model, question
 
 runner = CliRunner()
 
@@ -177,6 +177,56 @@ def test_an_interrupted_run_says_exactly_how_to_resume(use_settings, monkeypatch
     result = runner.invoke(cli.app, ["run", "Engineer, Texas", "--yes"], input="")  # input closed
     assert result.exit_code == 130
     assert f"scout resume {_thread_id(result.output)}" in result.output
+
+
+def test_plan_review_enter_approves(use_settings):
+    result = runner.invoke(cli.app, ["run", "Data Analyst, Bangalore"], input="\n")  # no --yes
+    assert result.exit_code == 0, result.output
+    assert "Search plan · review" in result.output
+    assert "approved by the user" in result.output
+
+
+def test_plan_review_edit(use_settings):
+    # e = edit; titles; Enter keeps the place; 45 is refused, then 60 is accepted
+    result = runner.invoke(
+        cli.app, ["run", "Data Analyst, Bangalore"], input="e\nData Analyst, BI Analyst\n\n45\n60\n"
+    )
+    assert result.exit_code == 0, result.output
+    output = " ".join(result.output.split())  # Rich wraps long lines at the runner's 80 columns
+    assert "Please type 30, 60 or 90" in output
+    assert "titles: Data Analyst, BI Analyst" in output and "window: last 60 days" in output
+
+
+def test_plan_review_only_enter_or_yes_approves(use_settings):
+    result = runner.invoke(cli.app, ["run", "Data Analyst, Bangalore"], input="n\n\n")  # "n" is asked again
+    output = " ".join(result.output.split())
+    assert result.exit_code == 0, result.output
+    assert "Press Enter to search with this plan, or type e to edit it" in output
+    assert output.count("approved by the user") == 1
+
+
+def test_editing_the_place_asks_for_its_scope(use_settings):
+    result = runner.invoke(cli.app, ["run", "Data Analyst, Bangalore"], input="e\n\nKarnataka\nregion\n\n")
+    assert result.exit_code == 0, result.output
+    output = " ".join(result.output.split())
+    assert "place: Karnataka; scope: region" in output
+
+
+def test_resume_answers_a_pending_plan_review_without_planning_again(use_settings, monkeypatch):
+    planners = []
+
+    def bundle(_settings):
+        planner = default_planner()
+        planners.append(planner)
+        return fake_bundle(fake_model(assessment()), planner)
+
+    monkeypatch.setattr(cli, "build_llms", bundle)
+    first = runner.invoke(cli.app, ["run", "Data Analyst, Bangalore"], input="")  # input closed at the review
+    assert first.exit_code == 130
+    second = runner.invoke(cli.app, ["resume", _thread_id(first.output)], input="\n")
+    assert second.exit_code == 0, second.output
+    assert "Search plan · review" in second.output and "approved by the user" in second.output
+    assert planners[1].prompts == []  # the plan came from the checkpoint
 
 
 def test_overlong_request_is_a_usage_error(use_settings):

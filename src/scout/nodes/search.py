@@ -1,24 +1,269 @@
 """Search nodes: plan, review, fetch, collect, broaden.
 
-Phases 6-8 replace these stubs. In the skeleton, collect_postings finds
-nothing, so the real routing exercises the bounded broaden loop (exactly
-max_broaden_attempts retries) before moving on.
+plan_search  The planner LLM is bound to the search_jobs tool; its tool call IS the plan
+             (D18). The call's arguments are checked inside the LLM chain (a malformed call
+             gets one repair round), then Python applies the guardrails below and writes a
+             clean tool call into state: the call a ToolNode will execute in Phase 7.
+review_plan  Optional pause (skipped with --yes): the user approves or edits the plan.
+             interrupt() plus a pure merge of the edits, so re-running it on resume is safe.
+
+fetch_postings, collect_postings and broaden_search are still stubs (Phases 7-8): collect
+finds nothing, so the real routing exercises the bounded broaden loop.
 """
 
 from __future__ import annotations
 
-from scout.models import Funnel
-from scout.state import ScoutState
+import logging
+import re
+import unicodedata
+
+from langchain_core.messages import AIMessage
+from langgraph.runtime import Runtime
+from langgraph.types import interrupt
+from pydantic import ValidationError
+
+from scout.errors import ConfigError, LLMOutputError
+from scout.models import Funnel, HiringRequest, JobQuery, PlanReview, RunPolicy, SearchCall, SearchPlan
+from scout.prompts import plan_messages
+from scout.state import ScoutContext, ScoutState
+from scout.tools import SEARCH_TOOL, search_jobs
+
+log = logging.getLogger(__name__)
+
+MAX_TITLE_CHARS = 80
+_WORD = re.compile(r"[^\W_]+[+#]*")  # letters/digits, keeping "C++" and "C#" distinct from "C"
+# Seniority words, folded (no accents), mapped to a level family. Only clear markers:
+# "Staff Nurse", "Head Chef" or "Lead Generation Specialist" are job titles, not seniority.
+# Variants with a seniority prefix like "Lead Data Analyst" are dropped anyway: they are
+# covered by the plain title (see validate_plan).
+_LEVELS = {
+    "senior": "senior", "sr": "senior", "snr": "senior",
+    "junior": "entry", "jr": "entry", "graduate": "entry", "intern": "entry", "internship": "entry",
+    "trainee": "entry", "apprentice": "entry", "praktikant": "entry", "werkstudent": "entry",
+    "stagiaire": "entry", "stagiair": "entry", "becario": "entry", "estagiario": "entry",
+    "stazysta": "entry", "tirocinante": "entry", "entrylevel": "entry",
+    "pleno": "mid", "midlevel": "mid",
+}  # fmt: skip
 
 
-def plan_search(state: ScoutState) -> dict:
-    """STUB: Phase 6 makes the LLM's tool call the search plan."""
-    return {}
+class PlanError(ValueError):
+    """The planner's answer contained no usable search_jobs call."""
+
+
+# --- Pure helpers (unit-tested without a graph) -----------------------------------------
+def _fold(text: str) -> str:
+    """Lower case without accents: 'Sênior' -> 'senior'."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+
+
+def _words(title: str) -> frozenset[str]:
+    folded = re.sub(r"\b(entry|mid)[\s-]+level\b", r"\1level", _fold(title))
+    return frozenset(_WORD.findall(folded))
+
+
+def _levels(title: str) -> frozenset[str]:
+    return frozenset(_LEVELS[w] for w in _words(title) if w in _LEVELS)
+
+
+def _clean(title: str) -> str:
+    """Normalise spaces; '' (= drop) for titles with no letter or too long to be a title."""
+    title = re.sub(r"\s+", " ", title).strip()
+    if not re.search(r"[^\W\d_]", title) or len(title) > MAX_TITLE_CHARS:
+        return ""
+    return title
+
+
+def _place_head(place: str) -> str:
+    return _fold(place.split(",")[0]).strip()
+
+
+def same_place(proposed: str, requested: str) -> bool:
+    """The same place, possibly written more precisely: 'Bangalore, Karnataka' for 'Bangalore'.
+    'Austin, Texas' for 'Texas' or 'York' for 'New York' are NOT the same place."""
+    return bool(proposed.strip()) and _place_head(proposed) == _place_head(requested)
+
+
+def check_plan_call(message: AIMessage) -> None:
+    """Used inside the LLM chain: a malformed call raises, which gives the model a repair round."""
+    calls = [call for call in message.tool_calls if call["name"] == SEARCH_TOOL]
+    if not calls:
+        raise PlanError(f"call the {SEARCH_TOOL} tool")
+    for call in calls:
+        SearchCall.model_validate(call["args"])
+
+
+def fallback_plan(request: HiringRequest, policy: RunPolicy) -> SearchPlan:
+    """The plan we run when the planner gives nothing usable: the role title, where asked."""
+    return SearchPlan(
+        queries=[JobQuery(title=request.role, match="title")],
+        where=request.location,
+        scope=request.location_scope,
+        max_days_old=policy.max_days_old,
+        target_postings=policy.target_postings,
+    )
+
+
+def validate_plan(
+    proposed: list[dict], request: HiringRequest, policy: RunPolicy
+) -> tuple[SearchPlan, list[str]]:
+    """Turn the planner's tool call(s) into a plan we are willing to run, and say what changed.
+
+    The model chooses the title variants and the place name; these rules are Python's:
+    - the requested role is always the first query, and every first-search query matches on
+      the title (keyword matching returned ~30% on-topic ads, measured);
+    - a variant that adds a seniority level the role does not have is dropped (a different
+      labour market), and so is a variant broader than the role ("Analyst" for "Data Analyst");
+    - a variant containing all the words of an earlier title is dropped: titles match when
+      all their words appear in any order, so it would only return a subset (a wasted call);
+    - titles about the work mode ("remote") or that are not usable titles are dropped;
+    - at most policy.max_queries queries (each costs job-API calls);
+    - the place is accepted only when it is the requested place, written more precisely;
+    - scope, date window and target come from the request and the policy.
+    Raises PlanError if no call is usable.
+    """
+    calls: list[SearchCall] = []
+    for args in proposed:  # Gemini may split one plan into several parallel calls
+        try:
+            calls.append(SearchCall.model_validate(args))
+        except ValidationError:
+            continue
+    if not calls:
+        raise PlanError("the planner made no usable search_jobs call")
+
+    notes: list[str] = []
+    role = JobQuery(title=request.role, match="title")
+    role_words, role_levels = _words(request.role), _levels(request.role)
+    kept: list[JobQuery] = [role]
+    other_level, broader, covered, not_titles = [], [], [], []
+    for query in (q for call in calls for q in call.queries):
+        title = _clean(query.title)
+        if not title or "remote" in _words(title):
+            not_titles.append(query.title)
+            continue
+        words = _words(title)
+        if any(words == _words(k.title) for k in kept):
+            continue  # the same title, in another case or order
+        if _levels(title) - role_levels:  # adds a level the role does not have
+            other_level.append(title)
+            continue
+        if words < role_words:  # fewer words: a broader search that mixes in other jobs/levels
+            broader.append(title)
+            continue
+        cover = next((k.title for k in kept if _words(k.title) <= words), None)
+        if cover:
+            covered.append(f"{title} (already covered by '{cover}')")
+            continue
+        kept.append(JobQuery(title=title, match="title"))
+    if other_level:
+        notes.append(f"Left out titles for another seniority level: {', '.join(other_level)}")
+    if broader:
+        notes.append(f"Left out titles broader than the requested role: {', '.join(broader)}")
+    if covered:
+        notes.append(f"Left out titles that would only repeat results: {', '.join(covered)}")
+    if not_titles:
+        notes.append(f"Left out entries that are not job titles: {', '.join(not_titles)}")
+    if not any(_words(q.title) == _words(request.role) for c in calls for q in c.queries):
+        notes.append(f"Added the requested role '{request.role}' as the first search")
+    if len(kept) > policy.max_queries:
+        over = [q.title for q in kept[policy.max_queries :]]
+        notes.append(f"Left out titles over the limit of {policy.max_queries}: {', '.join(over)}")
+        kept = kept[: policy.max_queries]
+
+    where = next((c.where.strip() for c in calls if c.where.strip()), "")
+    if not same_place(where, request.location):
+        if where:
+            notes.append(f"Searching '{request.location}' as requested (the planner suggested '{where}')")
+        where = request.location
+    plan = SearchPlan(
+        queries=kept,
+        where=where,
+        scope=request.location_scope,
+        max_days_old=policy.max_days_old,
+        target_postings=policy.target_postings,
+    )
+    return plan, notes
+
+
+def apply_review(plan: SearchPlan, review: PlanReview, policy: RunPolicy) -> tuple[SearchPlan, list[str]]:
+    """Merge the user's edits into the plan. The user is in charge: no anchoring, only cleaning."""
+    changes: dict[str, object] = {}
+    notes: list[str] = []
+    if review.titles is not None:
+        titles = list(dict.fromkeys(t for t in (_clean(t) for t in review.titles) if t))
+        if len(titles) > policy.max_queries:
+            notes.append(f"only the first {policy.max_queries} titles kept")
+            titles = titles[: policy.max_queries]
+        if titles and titles != plan.titles():
+            match = {q.title.casefold(): q.match for q in plan.queries}  # a retyped title keeps its match
+            changes["queries"] = [JobQuery(title=t, match=match.get(t.casefold(), "title")) for t in titles]
+            notes.insert(0, f"titles: {', '.join(titles)}")
+    if review.where and review.where != plan.where:
+        changes["where"] = review.where
+        notes.append(f"place: {review.where}")
+    if review.scope and review.scope != plan.scope:
+        changes["scope"] = review.scope
+        notes.append(f"scope: {review.scope}")
+    if review.max_days_old and review.max_days_old != plan.max_days_old:
+        changes["max_days_old"] = review.max_days_old
+        notes.append(f"window: last {review.max_days_old} days")
+    if not changes:
+        return plan, ["Search plan reviewed and approved by the user"]
+    return plan.model_copy(update=changes), [f"Search plan edited by the user ({'; '.join(notes)})"]
+
+
+def plan_message(plan: SearchPlan, *, attempt: int) -> AIMessage:
+    """The tool call a ToolNode will execute, built by Python from the validated plan.
+
+    One id per search attempt (0 for the first search, then the broaden count): a review edit
+    REPLACES the attempt's call (add_messages replaces by id, verified), while a broadened
+    search must use a new attempt number so earlier calls and their results stay as they were.
+    """
+    message_id = f"search-plan-{attempt}"
+    call = {"name": SEARCH_TOOL, "args": plan.call(), "id": f"{message_id}-call", "type": "tool_call"}
+    return AIMessage(content="", id=message_id, tool_calls=[call])
+
+
+# --- Nodes ------------------------------------------------------------------------------
+def plan_search(state: ScoutState, runtime: Runtime[ScoutContext]) -> dict:
+    """Ask the planner to call search_jobs, then apply the guardrails."""
+    llms = runtime.context.llms
+    if llms is None:
+        raise ConfigError("No LLM configured for this run.")
+    request: HiringRequest = state["request"]
+    policy = state.get("policy") or RunPolicy()
+    notes: list[str] = []
+    try:
+        message = llms.plan.invoke_tools(plan_messages(request, policy), [search_jobs], check=check_plan_call)
+        plan, notes = validate_plan(
+            [call["args"] for call in message.tool_calls if call["name"] == SEARCH_TOOL], request, policy
+        )
+    except (LLMOutputError, PlanError) as exc:  # answered, but never with a usable plan
+        log.warning("planning fell back to the role title: %s", exc)
+        plan = fallback_plan(request, policy)
+        notes = ["The planner gave no usable search plan, so the search uses the role title only"]
+    # LLMUnavailableError is not caught: the run stops before this node and `scout resume` retries it.
+    # Window, place and titles are not repeated in the notes: the brief reads them from search_plan.
+    return {
+        "search_plan": plan,
+        "messages": [plan_message(plan, attempt=state.get("broaden_count", 0))],
+        "assumptions": notes,
+    }
 
 
 def review_plan(state: ScoutState) -> dict:
-    """STUB: Phase 6 (Tier B) adds the optional plan-approval pause."""
-    return {}
+    """Pause so the user can approve or edit the plan. interrupt() plus a pure merge."""
+    plan: SearchPlan = state["search_plan"]
+    policy = state.get("policy") or RunPolicy()
+    review = interrupt(
+        {"kind": "plan_review", "plan": plan.model_dump(), "max_titles": policy.max_queries},
+        response_schema=PlanReview,
+    )
+    edited, notes = apply_review(plan, review, policy)
+    if edited is plan:
+        return {"assumptions": notes}
+    message = plan_message(edited, attempt=state.get("broaden_count", 0))  # same attempt: replaces
+    return {"search_plan": edited, "messages": [message], "assumptions": notes}
 
 
 def fetch_postings(state: ScoutState) -> dict:

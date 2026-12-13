@@ -62,6 +62,9 @@ class Settings(BaseSettings):
 
     # --- Agent policy: copied into each run's state as RunPolicy (defaults kept equal by a test) ---
     max_clarification_rounds: int = Field(default=2, ge=0, le=3)
+    max_queries: int = Field(default=3, ge=1, le=5)
+    max_days_old: int = Field(default=30, ge=1, le=90)
+    target_postings: int = Field(default=150, ge=10, le=500)
     min_relevant_postings: int = Field(default=30, ge=1)
     max_broaden_attempts: int = Field(default=2, ge=0, le=2)  # the assessment allows at most two
     batch_size: int = Field(default=20, ge=1, le=50)

@@ -1,7 +1,8 @@
 """Chat models per role, with an explicit cross-vendor fallback loop.
 
 Roles (docs/DECISIONS.md D21):
-  reason  - assess, plan, broaden: Gemini flash-lite (thinking "medium") -> Groq gpt-oss-120b
+  reason  - intake (read the request): Gemini flash-lite (thinking "medium") -> Groq gpt-oss-120b
+  plan    - search planning and broadening (tool calls): the same two models, as its own role
   extract - per-posting analysis:  Gemini flash-lite (thinking "minimal") -> Groq gpt-oss-20b
   brief   - the narrative:         Gemini 3.8 flash (thinking "low") -> flash-lite -> gpt-oss-120b
 
@@ -90,12 +91,25 @@ def _parsed_or_raise(out: dict[str, Any]) -> BaseModel:
     return out["parsed"]
 
 
-def _require_tool_calls(message: AIMessage) -> AIMessage:
-    if not message.tool_calls:
-        raise OutputParserException(
-            "the model answered without calling a tool", llm_output=_answer_text(message)
-        )
-    return message
+def _tool_calls_checked(check: Callable[[AIMessage], None] | None) -> Callable[[AIMessage], AIMessage]:
+    """The answer must call a tool, and pass `check` (e.g. argument validation). A failure is
+    bad output, so the model gets the same one repair round as for structured output."""
+
+    def run(message: AIMessage) -> AIMessage:
+        if not message.tool_calls:
+            raise OutputParserException(
+                "the model answered without calling a tool", llm_output=_answer_text(message)
+            )
+        if check is not None:
+            try:
+                check(message)
+            except ValueError as exc:  # includes pydantic.ValidationError
+                raise OutputParserException(
+                    f"the tool call was not valid: {exc}", llm_output=_answer_text(message)
+                ) from exc
+        return message
+
+    return run
 
 
 def structured_runnable(model: BaseChatModel, schema: type[BaseModel]) -> Runnable:
@@ -184,26 +198,28 @@ class ModelChain:
         return self._call(lambda m: structured_runnable(m, schema), messages)
 
     def invoke_tools(
-        self, messages: Sequence[BaseMessage], tools: Sequence[Any], tool_choice: str = "any"
+        self,
+        messages: Sequence[BaseMessage],
+        tools: Sequence[Any],
+        *,
+        tool_choice: str = "any",
+        check: Callable[[AIMessage], None] | None = None,
     ) -> AIMessage:
-        """Call with tools bound; the answer must contain at least one tool call."""
-        return self._call(
-            lambda m: (
-                m.bind_tools(list(tools), tool_choice=tool_choice) | RunnableLambda(_require_tool_calls)
-            ),
-            messages,
-        )
+        """Call with tools bound; the answer must contain a tool call that passes `check`."""
+        validated = RunnableLambda(_tool_calls_checked(check))
+        return self._call(lambda m: m.bind_tools(list(tools), tool_choice=tool_choice) | validated, messages)
 
 
 @dataclass(frozen=True)
 class LLMBundle:
-    reason: ModelChain
-    extract: ModelChain
-    brief: ModelChain
+    reason: ModelChain  # intake: read the request, propose questions (structured output)
+    plan: ModelChain  # search planning: call the search_jobs tool
+    extract: ModelChain  # per-posting analysis
+    brief: ModelChain  # the narrative
 
     def unique_models(self) -> list[BaseChatModel]:
         seen: dict[str, BaseChatModel] = {}
-        for chain in (self.reason, self.extract, self.brief):
+        for chain in (self.reason, self.plan, self.extract, self.brief):
             for model in chain.models:
                 seen.setdefault(model_name(model), model)
         return list(seen.values())
@@ -255,8 +271,11 @@ def build_llms(settings: Settings) -> LLMBundle:
         return ModelChain(role, tuple(m for m in models if m is not None))
 
     fast, brief = settings.gemini_fast_model, settings.gemini_brief_model
+    reasoning_gemini = gemini(fast, "medium")  # Google's guidance for tool calling: medium or high
+    reasoning_groq = groq_model(settings.groq_reason_model, 2048)
     return LLMBundle(
-        reason=chain("reason", gemini(fast, "medium"), groq_model(settings.groq_reason_model, 2048)),
+        reason=chain("reason", reasoning_gemini, reasoning_groq),
+        plan=chain("plan", reasoning_gemini, reasoning_groq),  # same models; its own role in logs and tests
         extract=chain("extract", gemini(fast, "minimal"), groq_model(settings.groq_extract_model, 2048)),
         brief=chain(
             "brief",

@@ -8,6 +8,7 @@ the schema as a tool and parses the scripted tool call.
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Sequence
 from typing import Any
 
@@ -86,12 +87,26 @@ def question(
     return {"topic": topic, "reason": reason, "question": text, "options": options, "default": default}
 
 
-def fake_bundle(reason_model: Any) -> Any:
-    """An LLMBundle whose reason role is `reason_model`; other roles fail loudly if used."""
+def plan_reply(titles: tuple[str, ...] = ("Data Analyst",), where: str = "Bangalore") -> AIMessage:
+    """A scripted search_jobs tool call, as the planner LLM would make it (its only arguments)."""
+    queries = [{"title": t, "match": "title"} for t in titles]
+    return tool_reply("search_jobs", {"queries": queries, "where": where}, "plan_call")
+
+
+def default_planner(reply: AIMessage | None = None) -> ToolFakeChatModel:
+    """A planner fake that answers every call with the same plan (Python anchors it to the request)."""
+    return ToolFakeChatModel(
+        messages=itertools.repeat(reply or plan_reply()), prompts=[], disable_streaming=True, cache=False
+    )
+
+
+def fake_bundle(reason_model: Any, plan_model: Any = None) -> Any:
+    """An LLMBundle with scripted intake and planning; analysis and brief roles fail loudly if used."""
     from scout.llm import LLMBundle, ModelChain
 
     return LLMBundle(
         reason=ModelChain("reason", (reason_model,)),
+        plan=ModelChain("plan", (plan_model or default_planner(),)),
         extract=ModelChain("extract", (failing_model(),)),
         brief=ModelChain("brief", (failing_model(),)),
     )

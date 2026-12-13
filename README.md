@@ -4,9 +4,10 @@ A human-in-the-loop AI agent, built with **LangGraph** and **LangChain**, that t
 ("Data Analyst, Bangalore") into a short, evidence-backed talent market brief: how many jobs are open,
 what they pay, which skills employers ask for, and how hard the role will be to hire.
 
-> **Status: Phase 5 of 15.** Intake and the human-in-the-loop pause are real; the search, analysis and
-> brief nodes are still stubs (a *walking skeleton*: every node and routing decision exists and is filled
-> in phase by phase). See [docs/DECISIONS.md](docs/DECISIONS.md) for the design decisions and trade-offs.
+> **Status: Phase 6 of 15.** Intake, the clarification pause, search planning and the plan-review pause
+> are real; fetching, analysis and the brief are still stubs (a *walking skeleton*: every node and routing
+> decision exists and is filled in phase by phase). See [docs/DECISIONS.md](docs/DECISIONS.md) for the
+> design decisions and trade-offs.
 
 ## Setup
 
@@ -58,6 +59,13 @@ rounds are asked; after that the defaults apply and are listed as assumptions. Y
 terminal at a question and continue later with `scout resume <thread>`: the questions are read back
 from the checkpoint, not regenerated.
 
+**Before searching**, the run shows its search plan (job titles, place, date window, target number of
+postings) and waits: press Enter to search, or `e` to edit the titles, the place or the window (30, 60
+or 90 days). `--yes` skips this review. The plan comes from the model's call to the `search_jobs` tool,
+whose arguments are just the titles and the place. Python checks them first: the requested role first,
+no other seniority levels or broader titles, no titles that would only repeat results, at most 3 titles,
+and the place you asked for.
+
 Exit codes: `0` brief produced, `1` error, `2` usage or configuration, `3` stopped without a brief
 (e.g. a country the job data does not cover), `130` interrupted. After any stop, the run can be resumed.
 
@@ -73,10 +81,12 @@ Optional tracing: set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` in `.env`
 pytest          # offline: fake LLMs, no keys, no network; your shell's keys are hidden from tests
 ruff check .
 python evals/intake_eval.py   # live: checks the intake prompt on the real model (~25 free calls)
+python evals/plan_eval.py     # live: checks the planner on 12 requests (12 free calls)
 ```
 
-Latest intake evaluation: [docs/evals/intake.md](docs/evals/intake.md) (14/14 first-round decisions,
-5/5 pause-and-resume conversations).
+Latest evaluations on the real model: [intake](docs/evals/intake.md) (14/14 first-round decisions,
+5/5 pause-and-resume conversations) and [planner](docs/evals/plan.md) (10/12 raw tool calls needed no
+correction at all; the guardrails removed redundant titles in the other two).
 
 ## Data and terms
 

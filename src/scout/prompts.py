@@ -13,7 +13,7 @@ from collections.abc import Sequence
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
-from scout.models import MARKETS, QAPair
+from scout.models import MARKETS, HiringRequest, QAPair, RunPolicy
 
 _SUPPORTED_MARKETS = ", ".join(m.name for m in MARKETS.values())
 
@@ -74,6 +74,38 @@ def _format_qa(qa_log: Sequence[QAPair]) -> str:
         note = " (no answer, so the default was used)" if qa.used_default else ""
         lines.append(f"- Q: {qa.question}{offered}\n  A: <answer>{qa.answer}</answer>{note}")
     return "\n".join(lines)
+
+
+PLAN_SYSTEM = """You plan a search of job postings for a talent-market report. Call the search_jobs tool \
+exactly once.
+
+queries: up to {max_queries} job titles that employers in {market} use for this same job, most common \
+first, each with match "title". The first is the requested role exactly as given, including any level word \
+that is part of it (e.g. "Junior Doctor").
+How titles match: a posting matches when ALL the words of a title appear in its job title, in any order. \
+So a variant that only adds words to an earlier title (e.g. "Business Data Analyst" after "Data Analyst") \
+finds nothing new and wastes a search. Add a variant only when it is a genuinely different name for the same \
+job (for "Data Analyst": "Reporting Analyst"; for "Registered Nurse": "Staff Nurse"). Never a different job, \
+never another seniority level, and never a broader title ("Analyst" for "Data Analyst"), because the \
+report would then mix labour markets. Do not add seniority words (Senior, Junior), places or work modes \
+(e.g. "remote") to titles. If there is no genuinely different name, one title is the right answer.
+where: a plain place name the job site understands: the city ("Bangalore"), the state or region \
+("Texas"), or the country name for a country-wide search. Keep the requested place; do not narrow a region \
+or country to one city."""
+
+
+def plan_messages(request: HiringRequest, policy: RunPolicy) -> list[BaseMessage]:
+    """Prompt for plan_search: the validated request as data, the rules as instructions."""
+    system = PLAN_SYSTEM.format(max_queries=policy.max_queries, market=request.market.name)
+    details = (
+        f"role: {request.role}\n"
+        f"location: {request.location} ({request.location_scope}, {request.market.name})\n"
+        f"seniority: {request.seniority}\nwork mode: {request.work_mode}"
+    )
+    return [
+        SystemMessage(system),
+        HumanMessage(f"Plan the search for this request:\n<request>\n{details}\n</request>"),
+    ]
 
 
 def assess_messages(raw_request: str, qa_log: Sequence[QAPair], *, final: bool) -> list[BaseMessage]:

@@ -34,7 +34,7 @@ from scout.errors import ScoutError, ThreadNotFoundError
 from scout.graph import build_graph, mermaid, open_checkpointer
 from scout.llm import build_llms, enable_llm_cache, model_name, ping
 from scout.log import configure_logging, scrub
-from scout.models import HiringRequest, RequestOverrides
+from scout.models import HiringRequest, RequestOverrides, SearchPlan
 from scout.state import ScoutContext, initial_state
 
 # The longest legal path is about 22 steps. A low limit turns a routing bug into a fast,
@@ -164,8 +164,68 @@ def _describe(update: Any) -> None:
                 style="cyan",
             )
         )
+    plan = update.get("search_plan")
+    if isinstance(plan, SearchPlan):
+        console.print(Text(f"    Plan: {_plan_line(plan)}", style="cyan"))
     for assumption in update.get("assumptions") or []:
         console.print(Text(f"    assumption: {assumption}", style="dim"))
+
+
+def _titles_text(plan: SearchPlan) -> str:
+    return " · ".join(f"{q.title}{'' if q.match == 'title' else ' (keywords)'}" for q in plan.queries)
+
+
+def _plan_line(plan: SearchPlan) -> str:
+    return (
+        f"{_titles_text(plan)} | {plan.where} ({plan.scope}) | last {plan.max_days_old} days "
+        f"| target {plan.target_postings} postings"
+    )
+
+
+def _choose(prompt: str, allowed: set[str], hint: str) -> str:
+    """Ask until the answer is one of `allowed` (compared in lower case)."""
+    while (answer := _read(Text(prompt)).lower()) not in allowed:
+        console.print(Text(f"   {hint}", style="yellow"))
+    return answer
+
+
+def _review(payload: dict[str, Any]) -> dict[str, Any]:
+    """The plan-review pause: Enter approves; 'e' edits titles, place, scope or window."""
+    plan = SearchPlan.model_validate(payload["plan"])
+    max_titles = payload.get("max_titles", 3)
+    table = Table(show_header=False, box=None, padding=(0, 1))
+    table.add_row(Text("Titles", style="bold"), Text(_titles_text(plan)))
+    table.add_row(Text("Where", style="bold"), Text(f"{plan.where} ({plan.scope})"))
+    table.add_row(Text("Window", style="bold"), Text(f"last {plan.max_days_old} days"))
+    table.add_row(Text("Target", style="bold"), Text(f"up to {plan.target_postings} postings"))
+    console.print(Panel(table, title="Search plan · review", border_style="yellow"))
+    choice = _choose(
+        "   Enter = search with this plan, e = edit",
+        {"", "y", "yes", "e", "edit"},
+        "Press Enter to search with this plan, or type e to edit it",
+    )
+    if choice not in {"e", "edit"}:
+        return {}  # approved as is
+    edits: dict[str, Any] = {}
+    titles = _read(Text(f"   Titles, comma-separated, up to {max_titles} (Enter keeps them)"))
+    if titles:
+        edits["titles"] = [t.strip() for t in titles.split(",") if t.strip()]
+    where = _read(Text(f"   Where (Enter keeps '{plan.where}')"))
+    if where:
+        edits["where"] = where
+        scope = _choose(
+            f"   Is that a city, region or country? (Enter keeps '{plan.scope}')",
+            {"", "city", "region", "country"},
+            "Please type city, region or country",
+        )
+        if scope:
+            edits["scope"] = scope
+    days = _choose(
+        "   Window: 30, 60 or 90 days (Enter keeps it)", {"", "30", "60", "90"}, "Please type 30, 60 or 90"
+    )
+    if days:
+        edits["max_days_old"] = int(days)
+    return edits
 
 
 def _ask(payload: dict[str, Any]) -> dict[str, str]:
@@ -209,10 +269,14 @@ def _answer_until_done(graph: Any, config: dict[str, Any], context: ScoutContext
         resume = {}
         for pending in snapshot.interrupts:
             kind = pending.value.get("kind")
-            if kind != "clarification":  # the plan review (Phase 6) gets its own handler
+            # Always an id-keyed map: never send {} as the whole resume (it silently re-runs the
+            # paused node, verified). An empty review inside the map is fine: it means "approved".
+            if kind == "clarification":
+                resume[pending.id] = {"answers": _ask(pending.value)}
+            elif kind == "plan_review":
+                resume[pending.id] = _review(pending.value)
+            else:
                 raise ScoutError(f"This run is paused for {kind!r}, which this version cannot answer.")
-            # Always an id-keyed map: never send {} (it silently re-runs the paused node, verified).
-            resume[pending.id] = {"answers": _ask(pending.value)}
         _stream(graph, Command(resume=resume), config, context)
 
 
