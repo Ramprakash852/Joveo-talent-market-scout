@@ -110,9 +110,19 @@ def plan_messages(request: HiringRequest, policy: RunPolicy) -> list[BaseMessage
     ]
 
 
-def assess_messages(raw_request: str, qa_log: Sequence[QAPair], *, final: bool) -> list[BaseMessage]:
-    """Prompt for assess_request: the request, any earlier Q&A, and the final-round rule."""
+def assess_messages(
+    raw_request: str, qa_log: Sequence[QAPair], *, final: bool, usual_country: str | None = None
+) -> list[BaseMessage]:
+    """Prompt for assess_request: the request, any earlier Q&A, the recruiter's usual country when
+    the Store remembers one (D93; only then does the prompt change), and the final-round rule."""
     parts = [f"Hiring request:\n<request>\n{raw_request}\n</request>"]
+    if usual_country:
+        parts.append(
+            f"This recruiter usually hires in {usual_country} (remembered from earlier runs). When the "
+            f"request names no country, or a place that exists in several countries, use {usual_country} "
+            "and say so in assumptions instead of asking which country. A place that is clearly in "
+            "another country stays there."
+        )
     if qa_log:
         parts.append("Questions already asked, with the recruiter's answers:\n" + _format_qa(qa_log))
         parts.append(_FOLLOW_UP)

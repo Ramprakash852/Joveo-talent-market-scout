@@ -88,6 +88,11 @@ class Settings(BaseSettings):
         return self.cache_dir / "checkpoints.sqlite"
 
     @property
+    def preferences_db(self) -> Path:
+        """The LangGraph Store's file: what is remembered about the user across runs (D93)."""
+        return self.cache_dir / "preferences.sqlite"
+
+    @property
     def llm_cache_db(self) -> Path:
         return self.cache_dir / "llm_cache.sqlite"
 

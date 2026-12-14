@@ -116,6 +116,10 @@ def _brief(update: dict[str, Any]) -> list[Line]:
         out.append((f"Draft rejected: {'; '.join(errors[:3])}{more}", "warn"))
     if update.get("brief_source"):
         out.append((f"Brief ready (words: {update['brief_source']})", "info"))
+    if "learned" in update:  # remember_preferences: what the Store keeps for the next run (D93)
+        learned = update["learned"] or []
+        text = ", ".join(learned) if learned else "nothing new"
+        out.append((f"Remembered for your next runs: {text} (scout prefs to see or forget)", "note"))
     return out
 
 

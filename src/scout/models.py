@@ -179,6 +179,25 @@ class RequestOverrides(_Model):
         return value
 
 
+class Preferences(_Model):
+    """What the long-term memory (a LangGraph Store, scout.memory) remembers about the user across
+    runs (D93). Only what the user stated; None = nothing remembered."""
+
+    currency: str | None = None  # from --currency (or the web form)
+    work_mode: WorkMode | None = None  # from --work-mode (or the web form); never "any"
+    country: CountryCode | None = None  # the market of the user's last finished run
+
+    @field_validator("currency")
+    @classmethod
+    def _known_currency(cls, value: str | None) -> str | None:
+        return value if value in SUPPORTED_CURRENCIES else None
+
+    @field_validator("work_mode")
+    @classmethod
+    def _not_any(cls, value: WorkMode | None) -> WorkMode | None:
+        return None if value == "any" else value
+
+
 class RunPolicy(_Model):
     """Thresholds for one run, copied from Settings into state when the run starts.
 
@@ -399,6 +418,18 @@ class SalaryBand(_Model):
     excluded_high: int = 0  # over 4 times the median: probably a typo (D83)
 
 
+class ConvertedPay(_Model):
+    """The pay band in the user's currency at a fixed, dated reference rate (D92). The employers'
+    own figures stay first; only the band is converted, never single salaries."""
+
+    currency: str
+    low: float
+    median: float
+    high: float
+    rate: str  # e.g. "1 USD = 92.43 INR"
+    rates_date: str  # the day of the reference rates, e.g. "2026-12-11"
+
+
 class MarketStats(_Model):
     """Every number the brief may use, computed in Python with the posting ids behind it."""
 
@@ -489,9 +520,10 @@ class BriefFrame(_Model):
     lead_skills: list[Count]  # skills named in at least 2 evidence postings, most common first
     skills_note: str  # e.g. "directional: only 12 of 48 postings name a skill"
     summary: str  # Python's own summary, with {placeholders} (the template uses it)
-    currency_note: str | None = None  # the request asked for another currency: not converted (D85)
+    currency_note: str | None = None  # the user's currency is not the market's: what is converted (D92)
     sampled: bool = False  # Adzuna lists more ads than were read: counts are of the sample (D88)
     offline: bool = False  # replayed saved ads, not Adzuna today: counts are of the saved ads (D91)
+    converted_pay: ConvertedPay | None = None  # the band in the user's currency, when it differs (D92)
 
 
 # What the LLM returns. Descriptions are written for the model (they are part of the schema).
@@ -527,6 +559,7 @@ class Insight(_Model):
 class Recommendations(_Model):
     job_title: str
     salary_band: SalaryBand | None  # employer-disclosed salaries only
+    salary_band_converted: ConvertedPay | None = None  # the same band in the user's currency (D92)
     salary_text: str
     lead_skills: list[str]
     skills_text: str
@@ -609,6 +642,8 @@ STATE_MODELS: tuple[type[BaseModel], ...] = (
     Count,
     TitleYield,
     SalaryBand,
+    ConvertedPay,
+    Preferences,
     Fact,
     Outlook,
     BriefFrame,

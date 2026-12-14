@@ -40,6 +40,7 @@ from scout.evidence import disclosed_pay, newest_first, place_of, safe_link, why
 from scout.graph import build_graph, mermaid, open_checkpointer
 from scout.llm import build_llms, enable_llm_cache, model_name, ping
 from scout.log import configure_logging, scrub
+from scout.memory import forget, open_store, remembered_lines
 from scout.models import (
     Brief,
     BriefFrame,
@@ -134,6 +135,11 @@ def _setup(*, use_llm_cache: bool = True) -> Settings:
 def _context(settings: Settings) -> ScoutContext:
     # Context is not checkpointed: `run` and `resume` both rebuild it (verified requirement).
     return ScoutContext(settings=settings, llms=build_llms(settings), job_source=make_job_source(settings))
+
+
+def _graph(settings: Settings) -> Any:
+    """The graph with both memories: the checkpointer (this run) and the Store (the user, D93)."""
+    return build_graph(open_checkpointer(settings.checkpoint_db), open_store(settings.preferences_db))
 
 
 def _config(settings: Settings, thread_id: str) -> dict[str, Any]:
@@ -320,7 +326,7 @@ def run(
     settings = _setup()
 
     thread_id = uuid.uuid4().hex[:12]
-    graph = build_graph(open_checkpointer(settings.checkpoint_db))
+    graph = _graph(settings)
     config = _config(settings, thread_id)
     context = _context(settings)
     console.print(Panel.fit(Text(request), title=f"New run · thread {thread_id}"))
@@ -335,7 +341,7 @@ def run(
 def resume(thread_id: Annotated[str, typer.Argument(help="Thread id printed by `scout run`")]) -> None:
     """Continue a paused or interrupted run from its last checkpoint."""
     settings = _setup()
-    graph = build_graph(open_checkpointer(settings.checkpoint_db))
+    graph = _graph(settings)
     config = _config(settings, thread_id)
     snapshot = graph.get_state(config)  # reads the checkpoint only; nothing runs
     if snapshot.created_at is None:
@@ -441,6 +447,33 @@ def web(port: Annotated[int, typer.Option(help="Local port for the page")] = 850
     raise typer.Exit(subprocess.call(command))
 
 
+@app.command()
+@friendly_errors
+def prefs(
+    forget_all: Annotated[bool, typer.Option("--forget", help="Clear every remembered preference")] = False,
+) -> None:
+    """Show what the agent remembers about you across runs (a LangGraph Store), or forget it."""
+    settings = load_settings()
+    store = open_store(settings.preferences_db)
+    if forget_all:
+        cleared = forget(store)
+        console.print(Text(f"Forgot {cleared} preference{'' if cleared == 1 else 's'}."))
+        return
+    lines = remembered_lines(store)
+    if not lines:
+        console.print(
+            Text(
+                "Nothing remembered yet. A finished run remembers its country, and any "
+                "--currency or --work-mode you give."
+            )
+        )
+        return
+    console.print(Text("Remembered across runs (used only where a request does not say):"))
+    for line in lines:
+        console.print(Text(f"  {line}"))
+    console.print(Text("Forget them with: scout prefs --forget", style="dim"))
+
+
 @app.command("graph")
 def graph_command(
     out: Annotated[str | None, typer.Option(help="Write the Mermaid text to this file")] = None,
@@ -500,6 +533,8 @@ def doctor(
     most = max_postings_per_run(settings.run_policy())
     row("Most postings per run", "info", f"{most} ({math.ceil(most / settings.batch_size)} LLM batches)")
     row("LLM cache", "info", "on" if settings.llm_cache else "off")
+    remembered = remembered_lines(open_store(settings.preferences_db))
+    row("Remembered preferences", "info", "; ".join(remembered) or "none (scout prefs)")
     row("LangSmith tracing", "info", "on" if settings.langsmith_tracing else "off")
 
     if live:

@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from scout import web_support as ws
 from scout.errors import ScoutError
 from scout.log import scrub
+from scout.memory import forget, remembered_lines
 from scout.models import Brief, Funnel, RequestOverrides, SearchPlan
 from scout.progress import batch_total, plan_line, step_lines
 from scout.sources.adzuna import CallCounter
@@ -35,6 +36,11 @@ def _settings():
 @st.cache_resource(show_spinner=False)
 def _graph(db_path: str):
     return ws.open_graph(_settings())
+
+
+@st.cache_resource(show_spinner=False)
+def _preferences(db_path: str):
+    return ws.open_preferences(_settings())
 
 
 @st.cache_resource(show_spinner=False)
@@ -65,6 +71,14 @@ def _sidebar(settings) -> str | None:
             if not st.checkbox("I understand: use the live Adzuna API", key="live_ok"):
                 ready = None
         st.divider()
+        store = _preferences(str(settings.preferences_db))
+        remembered = remembered_lines(store)
+        with st.expander(f"Remembered about you ({len(remembered)})"):
+            st.caption("A LangGraph Store keeps these across runs; a request that says otherwise wins.")
+            st.markdown("\n".join(f"- {ws.no_math(line)}" for line in remembered) or "Nothing yet.")
+            if remembered and st.button("Forget them", key="forget"):
+                forget(store)
+                st.rerun()
         reopen = st.text_input("Open a saved run (thread id)", key="reopen")
         if st.button("Open", key="open") and reopen.strip():
             st.session_state.thread = reopen.strip()

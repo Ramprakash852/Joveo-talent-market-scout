@@ -49,6 +49,7 @@ the saved ads that happen to match.
 scout run "Engineer, Texas"            # a new run; --yes skips the plan review
 scout resume <thread>                  # continue a paused or interrupted run from its checkpoint
 scout evidence <thread> [finding]      # the postings behind a finding (pay, skills, ...); --rejected: left out, and why
+scout prefs [--forget]                 # what the agent remembers about you across runs (a LangGraph Store)
 scout graph                            # the agent graph as Mermaid text
 scout web                              # the same agent in a local web page (needs the ui extra)
 ```
@@ -82,7 +83,7 @@ country Adzuna does not cover), `130` interrupted.
 
 ## How it works
 
-The graph has 13 nodes and two routing decisions the assessment asks for: **request clear?** and
+The graph has 14 nodes and two routing decisions the assessment asks for: **request clear?** and
 **enough postings?** It is generated from the compiled graph by `scout graph`; a test keeps this copy in
 step:
 
@@ -107,6 +108,7 @@ graph TD;
 	write_brief(write_brief)
 	validate_brief(validate_brief)
 	render_brief(render_brief)
+	remember_preferences(remember_preferences)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> assess_request;
 	aggregate_market --> frame_brief;
@@ -124,11 +126,12 @@ graph TD;
 	frame_brief -.-> write_brief;
 	plan_search -.-> fetch_postings;
 	plan_search -.-> review_plan;
+	render_brief --> remember_preferences;
 	review_plan --> fetch_postings;
 	validate_brief -.-> render_brief;
 	validate_brief -.-> write_brief;
 	write_brief --> validate_brief;
-	render_brief --> __end__;
+	remember_preferences --> __end__;
 	classDef default fill:#f2f0ff,line-height:1.2
 	classDef first fill-opacity:0
 	classDef last fill:#bfb6fc
@@ -165,11 +168,24 @@ graph TD;
    - `render_brief` fills in Python's numbers, audits every figure against its postings, and writes the
      JSON and Markdown.
    - If the LLM cannot write a valid draft, Python's own wording of the same facts is used.
+7. **Remember.** `remember_preferences` writes long-term memory, a LangGraph **Store**: the market of a
+   finished run, and any currency or work mode the user chose (`--currency`, `--work-mode` or the web
+   form). Never a default, never the LLM's reading of the request. The next run's `assess_request` reads
+   it once and keeps it in state, so a resumed run makes the same choices. A remembered value is used only
+   where the request does not say. The run notes always say so ("Currency: USD, remembered from your
+   earlier runs"), and the usual country goes to the intake LLM as a hint, so "Cambridge" need not be
+   asked about. `scout prefs --forget` or the web sidebar clears it.
+
+**Currencies.** Salaries always stay as the employers wrote them. When the user's currency is another
+one, the salary band is also shown in it, at the European Central Bank's reference rates of one day,
+fixed in code with their date ([src/scout/analysis/fx.py](src/scout/analysis/fx.py)). That means no new
+API and the same figure on every run. The audit recomputes the conversion.
 
 **State** is a `TypedDict` with Pydantic values ([src/scout/state.py](src/scout/state.py)); list
 fields that branches add to (questions and answers, readings, search attempts) use `operator.add`
 reducers. Per-run dependencies (settings, LLM clients, the job source) travel in a context object that is
-never checkpointed. The checkpointer is `SqliteSaver`, so a paused run survives a restart.
+never checkpointed. The checkpointer is `SqliteSaver`, so a paused run survives a restart. It remembers
+one run; the Store (`SqliteStore`, its own file) remembers the user across runs.
 
 **Models**, all on free tiers:
 
@@ -220,19 +236,19 @@ A model that answers badly gets one repair round with its rejected answer.
   Python checks form, not meaning; every figure is shown with its basis and postings.
 - **Relevance is an LLM judgement.** It agreed with one labeller on 84% of 82 postings
   ([evaluation](docs/evals/reading.md)).
-- **Salary periods are inferred from magnitude** (per-currency annual floors are assumptions), and
-  currencies are never converted.
+- **Salary periods are inferred from magnitude** (per-currency annual floors are assumptions). A
+  converted band uses rates of one fixed day (2026-12-11), so it drifts as rates move.
 - **Free tiers are slow and sometimes unavailable.** Runs saw HTTP 503 and 504 errors, absorbed by the
   fallbacks. A reading quota stops the run until it resets; `scout resume` continues.
 - **Tested live on two markets only:** the free Adzuna test key allows 25 calls. Everything else runs on
-  572 offline tests and recorded data.
-- **Not built:** a deployment (a public page would spend the API keys' quota), and the LangGraph Store
-  for remembering preferences such as currency across runs. The web UI is local only.
+  587 offline tests and recorded data.
+- **Not built:** a deployment (a public page would spend the API keys' quota). The web UI is local only,
+  and the Store keeps one user per machine; a deployment would key it by the signed-in user.
 
 ## Tests and evaluations
 
 ```bash
-pytest          # 572 tests, offline: fake LLMs and job sources, no keys, no network
+pytest          # 587 tests, offline: fake LLMs and job sources, no keys, no network
 ruff check .
 python evals/intake_eval.py   # live, on the real model: the intake pause (~25 free calls)
 python evals/plan_eval.py     # live: the planner's tool calls on 12 requests
@@ -253,14 +269,15 @@ Live results:
 ```
 src/scout/
   graph.py, state.py, routing.py   the StateGraph, its typed state, every routing decision
-  nodes/                           clarify, search, analyse, brief: the node functions
+  nodes/                           clarify, search, analyse, brief, remember: the node functions
+  memory.py                        long-term memory: preferences in a LangGraph Store
   tools.py                         search_jobs, the @tool the planner calls
   sources/                         Adzuna (live, with recording) and offline replay
-  analysis/                        reposts, market numbers, the brief's facts and outlook rule
+  analysis/                        reposts, market numbers, the brief's facts and outlook rule, fx rates
   llm.py, prompts.py               model chains with fallbacks, every prompt
   report.py, evidence.py           the brief's checks and rendering; the appendix and the audit
   progress.py                      what each step decided, as lines: shared by the CLI and the web UI
-  cli.py                           scout run / resume / evidence / graph / web / doctor
+  cli.py                           scout run / resume / evidence / prefs / graph / web / doctor
   web.py, web_support.py           the local web UI (Streamlit) and its tested form logic
 scripts/   save_sample.py (samples/ from a run), replay_from.py (re-run from a checkpoint)
 evals/     live evaluations;  docs/  decisions, failure modes, evaluation results

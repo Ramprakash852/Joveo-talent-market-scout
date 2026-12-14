@@ -97,3 +97,19 @@ def test_a_saved_run_can_be_reopened_by_its_thread_id(page):
     page.sidebar.text_input(key="reopen").input(thread)
     labelled(page, "Open").click().run()
     assert page.subheader[0].value == "I need 2 detail(s) before searching"  # read back from the checkpoint
+
+
+def test_the_sidebar_shows_what_is_remembered_and_can_forget_it(page, settings):
+    from scout.memory import learn, open_store, recall
+    from scout.models import HiringRequest, RequestOverrides
+
+    india = HiringRequest(role="Data Analyst", location="Bangalore", country_code="in", currency="INR")
+    store = open_store(settings.preferences_db)
+    learn(store, india, RequestOverrides(currency="USD"), "earlier")
+    page.run()
+    box = next(e for e in page.sidebar.expander if e.label.startswith("Remembered about you"))
+    assert box.label == "Remembered about you (2)"
+    assert "currency: USD (from run earlier" in box.markdown[0].value
+    labelled(page, "Forget them").click().run()
+    assert recall(store).currency is None
+    assert next(e for e in page.sidebar.expander if e.label.startswith("Remembered")).label.endswith("(0)")

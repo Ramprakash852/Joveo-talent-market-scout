@@ -55,9 +55,11 @@ configuration, `3` stopped without a brief (e.g. an unsupported country), `130` 
 | The place had to be widened | Banner, the requested place's own figures, outlook judged there | `integration/test_brief.py::test_a_widened_place_shows_the_place_itself_and_judges_the_outlook_there` |
 | No salary disclosed / too few | Says so; no band below 3 usable salaries | `unit/test_framing.py::test_no_band_and_no_skills_are_stated_honestly` |
 | Hourly or monthly figures, typos | Left out and counted (D83); never a band made of mixed periods | `unit/test_market.py::test_mixed_periods_never_make_a_band_out_of_hourly_figures`, `…::test_hourly_or_monthly_figures_under_the_annual_floor_are_left_out_and_counted`, `…::test_a_figure_over_four_times_the_median_is_left_out_as_a_typo` |
-| Another currency requested | Shown in the market's currency, with a note; no conversion (D85) | `unit/test_framing.py::test_another_requested_currency_is_named_not_converted`, `unit/test_report.py::test_the_currency_note_reaches_the_prompt_and_the_header` |
+| Another currency asked for (or remembered) | Salaries stay in the market's currency as written; only the band is also shown converted, at ECB reference rates fixed in code with their date, and the audit recomputes it (D92). No band: the note says there is nothing to convert | `unit/test_framing.py::test_another_currency_keeps_the_employers_figures_and_converts_only_the_band`, `unit/test_report.py::test_the_currency_note_reaches_the_prompt_and_the_header` |
 | One employer's boilerplate repeated across its ads | Lead skills need two employers (D84) | `unit/test_framing.py::test_lead_skills_need_two_employers_and_say_what_was_left_out` |
 | A bug in our own counting | The audit lists it in the brief, never hidden (D78) | `integration/test_brief.py::test_an_audit_mismatch_is_shown_in_the_brief_never_hidden` |
+| Remembered preference no longer valid (edited by hand, an older version) | Ignored, never trusted; the run uses the market's defaults (D93) | `unit/test_memory.py::test_a_value_that_is_no_longer_valid_is_ignored_not_trusted` |
+| The Store changes while a run waits at a pause | The run keeps the preferences it read at the start (a snapshot in its state) | `integration/test_memory.py::test_a_resumed_run_keeps_the_preferences_it_started_with` |
 
 ## Running the agent
 

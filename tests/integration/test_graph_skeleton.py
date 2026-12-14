@@ -37,7 +37,7 @@ def _run(settings, thread_id: str = "t1") -> list[str]:
 def test_skeleton_runs_end_to_end_with_a_bounded_broaden_loop(settings):
     visited = _run(settings)
     assert visited[0] == "assess_request"
-    assert visited[-1] == "render_brief"
+    assert visited[-2:] == ["render_brief", "remember_preferences"]  # the Store learns last (D93)
     # The stub finds nothing, so the real router broadens exactly the allowed number of times.
     assert visited.count("broaden_search") == settings.max_broaden_attempts
     assert visited.count("fetch_postings") == 1 + settings.max_broaden_attempts

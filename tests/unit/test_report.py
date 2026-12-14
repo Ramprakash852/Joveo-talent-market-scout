@@ -242,12 +242,20 @@ def test_the_currency_note_reaches_the_prompt_and_the_header():
     usd = REQUEST.model_copy(update={"currency": "USD"})
     frame = frame_brief(usd, POLICY, stats(), None, [attempt()])
     prompt = brief_messages(usd, frame)[1].content
-    assert "salaries: in INR (You asked for USD;" in prompt and "Never write another currency." in prompt
+    assert "salaries: in INR (Salaries are in INR, as the employers" in prompt
+    assert "Never write another currency." in prompt  # the LLM never writes a converted figure
     result = compose(
         request=usd, frame=frame, draft=template_draft(frame), written_by="template",
         market=stats(), notes=notes(), generated_at=NOW, postings={}, audit=CLEAN,
     )  # fmt: skip
-    assert "salaries in INR (you asked for USD: not converted)" in to_markdown(result)
+    text = to_markdown(result)
+    assert "salaries in INR (band also in USD)" in text
+    assert result.recommendations.salary_band_converted == frame.converted_pay
+    assert result.recommendations.salary_text.endswith(
+        "In USD: about USD 6,500 to USD 21,100 (median about USD 15,700), at the ECB reference rates of "
+        "2026-12-11 (1 USD = 92.43 INR)."
+    )
+    assert result.recommendations.salary_text.startswith("INR 600,000 to INR 1,950,000 a year")
 
 
 # --- Claims a run cannot make (D91) -------------------------------------------------------------

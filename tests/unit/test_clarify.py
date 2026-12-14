@@ -220,3 +220,40 @@ def test_resume_schema_accepts_known_ids_only():
     assert schema.model_validate({"answers": {"q1": "Civil"}}).answers.q2 == ""  # missing = default
     with pytest.raises(pydantic.ValidationError):
         schema.model_validate({"answers": {"1": "Civil"}})  # a UI keying by position is rejected
+
+
+# --- Remembered preferences (D93) -------------------------------------------------------------
+def test_remembered_preferences_fill_only_what_the_request_leaves_open():
+    from scout.models import Preferences
+
+    remembered = Preferences(currency="USD", work_mode="remote", country="in")
+    request, _ = build_request(parsed(), RequestOverrides(), remembered)
+    assert (request.currency, request.work_mode) == ("USD", "remote")
+    stated, _ = build_request(parsed(work_mode="onsite"), RequestOverrides(currency="GBP"), remembered)
+    assert (stated.currency, stated.work_mode) == ("GBP", "onsite")  # what the user says wins
+
+    notes = default_assumptions(request, RequestOverrides(), parsed(), remembered, "Data Analyst, Bangalore")
+    assert "Work mode: remote, remembered from your earlier runs" in notes
+    assert (
+        "Currency: USD, remembered from your earlier runs; salaries stay in INR as the employers wrote "
+        "them, the band also in USD"
+    ) in notes
+    assert (
+        "Country: India, your usual market (remembered), offered as the default because the request "
+        "names no country"
+    ) in notes
+    named = default_assumptions(request, RequestOverrides(), parsed(), remembered, "Data Analyst, India")
+    assert not any(n.startswith("Country:") for n in named)  # the recruiter named it: nothing to disclose
+    plain = default_assumptions(
+        *build_request(parsed(), RequestOverrides())[:1], RequestOverrides(), parsed()
+    )
+    assert "Work mode: any (not specified)" in plain and not any("remembered" in n for n in plain)
+
+
+def test_the_usual_country_reaches_the_intake_prompt_only_when_remembered():
+    with_usual = assess_messages("Engineer, Cambridge", [], final=False, usual_country="United States")[
+        1
+    ].content
+    assert "This recruiter usually hires in United States (remembered from earlier runs)." in with_usual
+    without = assess_messages("Engineer, Cambridge", [], final=False)[1].content
+    assert "usually hires" not in without  # every other prompt, and its cached answer, is unchanged

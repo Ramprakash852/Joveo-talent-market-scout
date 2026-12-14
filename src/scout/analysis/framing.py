@@ -13,11 +13,13 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Sequence
 
+from scout.analysis.fx import RATES_DATE, RATES_SOURCE, convert, rate_text
 from scout.analysis.market import PACE_WINDOW_DAYS, RECENT_DAYS
 from scout.analysis.postings import fold, place_head
 from scout.models import (
     BriefFrame,
     Confidence,
+    ConvertedPay,
     Count,
     EvidenceStatus,
     Fact,
@@ -691,18 +693,45 @@ def frame_brief(
         lead_skills=skills,
         skills_note=skills_note,
         summary=summary_template(status, facts, local is not None),
-        currency_note=currency_note(request),
+        currency_note=currency_note(request, market),
+        converted_pay=converted_pay(request, market),
         sampled=sampled,
         offline=offline_source(attempts) is not None,
     )
 
 
-def currency_note(request: HiringRequest) -> str | None:
-    """The request asked for another currency: say so, never convert silently (user decision, D85)."""
+def converted_pay(request: HiringRequest, market: MarketStats) -> ConvertedPay | None:
+    """The pay band in the user's currency when it is not the employers' (D92, replacing D85's
+    no-conversion rule at the user's request): the band only, at fixed dated reference rates."""
+    band = market.salary
+    if band is None or request.currency == band.currency:
+        return None
+    figures = [convert(v, band.currency, request.currency) for v in (band.low, band.median, band.high)]
+    if any(f is None for f in figures):
+        return None  # no reference rate: currency_note says the band is not converted
+    low, median, high = figures
+    return ConvertedPay(
+        currency=request.currency,
+        low=low,
+        median=median,
+        high=high,
+        rate=rate_text(band.currency, request.currency),
+        rates_date=RATES_DATE,
+    )
+
+
+def currency_note(request: HiringRequest, market: MarketStats | None = None) -> str | None:
+    """The user's currency is not the market's: salaries stay as the employers wrote them, and the
+    band is also shown converted (D92). Never a silent conversion."""
     shown = request.market.currency
     if request.currency == shown:
         return None
+    written = f"Salaries are in {shown}, as the employers in {request.market.name} wrote them."
+    if convert(1.0, shown, request.currency) is None:
+        return f"{written} There is no reference rate for {request.currency}, so nothing is converted."
+    if market is None or market.salary is None:
+        return f"{written} There is no salary band to show in {request.currency}."
     return (
-        f"You asked for {request.currency}; salaries are shown in {shown}, as the employers in "
-        f"{request.market.name} wrote them. This agent does not convert currencies."
+        f"{written} The salary band is also shown in {request.currency}, at {RATES_SOURCE} of "
+        f"{RATES_DATE} ({rate_text(shown, request.currency)}); single salaries are not converted."
     )

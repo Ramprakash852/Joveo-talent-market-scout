@@ -299,14 +299,22 @@ def test_lead_skills_need_two_employers_and_say_what_was_left_out():
     assert top == "SQL (5 postings, 4 employers), AI (2 postings, 1 employer)"
 
 
-def test_another_requested_currency_is_named_not_converted():
+def test_another_currency_keeps_the_employers_figures_and_converts_only_the_band():
     usd = REQUEST.model_copy(update={"currency": "USD"})
     frame = frame_brief(usd, POLICY, stats(), None, [attempt()])
     assert frame.currency_note == (
-        "You asked for USD; salaries are shown in INR, as the employers in India wrote them. "
-        "This agent does not convert currencies."
+        "Salaries are in INR, as the employers in India wrote them. The salary band is also shown in USD, "
+        "at the European Central Bank's euro reference rates of 2026-12-11 (1 USD = 92.43 INR); single "
+        "salaries are not converted."
     )
-    assert frame_brief(REQUEST, POLICY, stats(), None, [attempt()]).currency_note is None
+    c = frame.converted_pay
+    assert (c.currency, c.rate, c.rates_date) == ("USD", "1 USD = 92.43 INR", "2026-12-11")
+    assert (round(c.low), round(c.median), round(c.high)) == (6492, 15688, 21098)  # 600k, 1.45m, 1.95m INR
+    same = frame_brief(REQUEST, POLICY, stats(), None, [attempt()])
+    assert same.currency_note is None and same.converted_pay is None
+    no_band = frame_brief(usd, POLICY, stats(salary=None), None, [attempt()])
+    assert no_band.converted_pay is None
+    assert no_band.currency_note.endswith("There is no salary band to show in USD.")
 
 
 # --- Sampled markets (D88) --------------------------------------------------------------------

@@ -20,6 +20,7 @@ from collections.abc import Callable, Mapping, Sequence
 from urllib.parse import urlsplit
 
 from scout.analysis.framing import days, is_local, local_places, money, number, percent
+from scout.analysis.fx import EUR_RATES, RATES_DATE
 from scout.analysis.market import (
     ANNUAL_FLOOR,
     NOT_ANNUAL_BELOW,
@@ -245,6 +246,23 @@ def audit(
             a.close("pay band: low", band.low, low)
             a.close("pay band: median", band.median, median)
             a.close("pay band: high", band.high, high)
+
+    # The band in the user's currency (D92): recomputed from the recounted band and the rate table
+    # itself, not through fx.convert, so a wrong formula there would show here.
+    c = frame.converted_pay
+    wanted = band is not None and request.currency != band.currency and request.currency in EUR_RATES
+    a.same("pay band converted to the user's currency", c is not None, wanted)
+    if c is not None and band is not None and kept and wanted:
+        rate = EUR_RATES[request.currency] / EUR_RATES[band.currency]
+        a.same(
+            "converted band: currency and rates date",
+            (c.currency, c.rates_date),
+            (request.currency, RATES_DATE),
+        )
+        for what, shown, figure in zip(
+            ("low", "median", "high"), (c.low, c.median, c.high), _band(sorted(kept.values())), strict=True
+        ):
+            a.close(f"converted band: {what}", shown, figure * rate)
 
     # Recency and pace, counted back from the newest posting found.
     dates = {p.id: p.created for p in evidence if p.created}

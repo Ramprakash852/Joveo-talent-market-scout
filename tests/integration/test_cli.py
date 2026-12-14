@@ -366,3 +366,15 @@ def test_web_without_streamlit_says_how_to_install_it(use_settings, monkeypatch)
     monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: None)
     result = runner.invoke(cli.app, ["web"])
     assert result.exit_code == 2 and 'pip install -c constraints.txt -e ".[ui]"' in result.output
+
+
+def test_prefs_shows_what_a_run_taught_the_store_and_forget_clears_it(use_settings):
+    assert "Nothing remembered yet" in runner.invoke(cli.app, ["prefs"]).output
+    result = runner.invoke(cli.app, ["run", "Data Analyst, Bangalore", "--yes", "--currency", "USD"])
+    assert result.exit_code == 0, result.output
+    assert "Remembered for your next runs: country India, currency USD" in result.output
+    shown = runner.invoke(cli.app, ["prefs"]).output
+    assert "currency: USD (from run" in shown and "country: India (from run" in shown
+    assert "currency: USD" in runner.invoke(cli.app, ["doctor"]).output
+    assert "Forgot 2 preferences." in runner.invoke(cli.app, ["prefs", "--forget"]).output
+    assert "Nothing remembered yet" in runner.invoke(cli.app, ["prefs"]).output

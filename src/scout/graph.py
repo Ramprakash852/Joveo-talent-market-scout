@@ -14,9 +14,10 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.store.base import BaseStore
 
 from scout.models import STATE_MODELS
-from scout.nodes import analyse, brief, clarify, search
+from scout.nodes import analyse, brief, clarify, remember, search
 from scout.routing import (
     route_after_assess,
     route_after_collect,
@@ -41,6 +42,7 @@ NODES = {
     "write_brief": brief.write_brief,
     "validate_brief": brief.validate_brief,
     "render_brief": brief.render_brief,
+    "remember_preferences": remember.remember_preferences,  # long-term memory (LangGraph Store, D93)
 }
 
 
@@ -67,7 +69,8 @@ def build_builder() -> StateGraph:
     builder.add_conditional_edges("frame_brief", route_after_frame, ["write_brief", "render_brief"])
     builder.add_edge("write_brief", "validate_brief")
     builder.add_conditional_edges("validate_brief", route_after_validate, ["write_brief", "render_brief"])
-    builder.add_edge("render_brief", END)
+    builder.add_edge("render_brief", "remember_preferences")
+    builder.add_edge("remember_preferences", END)
     return builder
 
 
@@ -84,8 +87,11 @@ def open_checkpointer(db_path: Path) -> SqliteSaver:
     return SqliteSaver(conn, serde=JsonPlusSerializer(allowed_msgpack_modules=list(STATE_MODELS)))
 
 
-def build_graph(checkpointer: BaseCheckpointSaver | None = None) -> CompiledStateGraph:
-    return build_builder().compile(checkpointer=checkpointer)
+def build_graph(
+    checkpointer: BaseCheckpointSaver | None = None, store: BaseStore | None = None
+) -> CompiledStateGraph:
+    """The checkpointer remembers one run (its thread); the store remembers the user across runs."""
+    return build_builder().compile(checkpointer=checkpointer, store=store)
 
 
 def mermaid() -> str:

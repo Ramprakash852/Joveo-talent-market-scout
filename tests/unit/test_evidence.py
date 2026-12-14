@@ -284,3 +284,29 @@ def test_the_audit_checks_adzunas_counts_when_the_market_was_sampled():
     wrong = market.model_copy(update={"recent_matches": 450, "share_last_7_days": 0.5})
     problems = audit(REQUEST, POLICY, frame, wrong, postings, readings, sampled, 30).problems
     assert any(p.startswith("pace: Adzuna's counts") for p in problems)
+
+
+def test_the_audit_recomputes_the_band_in_the_users_currency_from_the_rate_table():
+    postings, readings = market_data()
+    usd = REQUEST.model_copy(update={"currency": "USD"})
+    market = market_stats(usd, POLICY, postings, readings, [], ["Data Analyst"], window_days=30)
+    frame = frame_brief(usd, POLICY, market, None, ATTEMPTS)
+    assert frame.converted_pay is not None
+    assert audit(usd, POLICY, frame, market, postings, readings, ATTEMPTS, 30).problems == []
+    # A wrong formula (the rate the other way round) and a missing conversion are both caught.
+    c = frame.converted_pay
+    inverted = c.model_copy(update={"low": market.salary.low * 100.0040 / 1.0820})
+    problems = audit(
+        usd,
+        POLICY,
+        frame.model_copy(update={"converted_pay": inverted}),
+        market,
+        postings,
+        readings,
+        ATTEMPTS,
+        30,
+    ).problems
+    assert any(p.startswith("converted band: low") for p in problems), problems
+    dropped = frame.model_copy(update={"converted_pay": None})
+    problems = audit(usd, POLICY, dropped, market, postings, readings, ATTEMPTS, 30).problems
+    assert any(p.startswith("pay band converted to the user's currency") for p in problems)

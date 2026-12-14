@@ -21,11 +21,13 @@ from langgraph.types import interrupt
 from pydantic import BaseModel, ConfigDict, create_model
 
 from scout.errors import ConfigError, LLMOutputError
+from scout.memory import recall
 from scout.models import (
     MARKETS,
     SUPPORTED_CURRENCIES,
     HiringRequest,
     ParsedRequest,
+    Preferences,
     ProposedQuestion,
     QAPair,
     Question,
@@ -79,14 +81,16 @@ def _valid_currency(code: str | None) -> str | None:
 
 
 def build_request(
-    parsed: ParsedRequest, overrides: RequestOverrides
+    parsed: ParsedRequest, overrides: RequestOverrides, remembered: Preferences | None = None
 ) -> tuple[HiringRequest | None, list[Question]]:
     """Validate the LLM's reading. Returns the request, or the questions that block it.
 
     Deterministic checks only: role and location present, country known and covered.
     Missing information is asked as free text on purpose (no invented options or default).
-    CLI flags always win over parsed values; the currency defaults to the market's.
+    CLI flags win over parsed values, which win over remembered preferences (D93); the
+    currency then defaults to the market's.
     """
+    remembered = remembered or Preferences()
     problems: list[Question] = []
     role = (parsed.role or "").strip()
     location = (parsed.location or "").strip()
@@ -135,8 +139,11 @@ def build_request(
         location_scope=parsed.location_scope or "city",
         country_code=code,
         seniority=overrides.seniority or parsed.seniority or "any",
-        work_mode=overrides.work_mode or parsed.work_mode or "any",
-        currency=overrides.currency or _valid_currency(parsed.currency) or market.currency,
+        work_mode=overrides.work_mode or parsed.work_mode or remembered.work_mode or "any",
+        currency=overrides.currency
+        or _valid_currency(parsed.currency)
+        or remembered.currency
+        or market.currency,
     )
     return request, []
 
@@ -212,16 +219,44 @@ def answers_schema(questions: list[Question]) -> type[BaseModel]:
 
 
 def default_assumptions(
-    request: HiringRequest, overrides: RequestOverrides, parsed: ParsedRequest
+    request: HiringRequest,
+    overrides: RequestOverrides,
+    parsed: ParsedRequest,
+    remembered: Preferences | None = None,
+    said: str = "",
 ) -> list[str]:
-    """Defaults applied to anything the recruiter did not specify (printed in the run notes)."""
+    """Defaults applied to anything the recruiter did not specify (printed in the run notes),
+    including every remembered preference that was used (D93). `said`: the request and the
+    answers, to tell whether the recruiter named the country themselves."""
+    remembered = remembered or Preferences()
     notes = []
     if request.seniority == "any" and not (overrides.seniority or parsed.seniority):
         notes.append("Seniority: all levels (not specified)")
-    if request.work_mode == "any" and not (overrides.work_mode or parsed.work_mode):
-        notes.append("Work mode: any (not specified)")
+    if not (overrides.work_mode or parsed.work_mode):
+        if remembered.work_mode:
+            notes.append(f"Work mode: {remembered.work_mode}, remembered from your earlier runs")
+        else:
+            notes.append("Work mode: any (not specified)")
     if not (overrides.currency or _valid_currency(parsed.currency)):
-        notes.append(f"Currency: {request.currency}, the local currency of {request.market.name}")
+        local = request.market.currency
+        if remembered.currency:
+            notes.append(
+                f"Currency: {remembered.currency}, remembered from your earlier runs"
+                + (
+                    f"; salaries stay in {local} as the employers wrote them, the band also in "
+                    f"{remembered.currency}"
+                    if remembered.currency != local
+                    else ""
+                )
+            )
+        else:
+            notes.append(f"Currency: {request.currency}, the local currency of {request.market.name}")
+    name = request.market.name
+    if remembered.country == request.country_code and name.casefold() not in said.casefold():
+        notes.append(
+            f"Country: {name}, your usual market (remembered), offered as the default because the "
+            "request names no country"
+        )
     return notes
 
 
@@ -251,6 +286,12 @@ def assess_request(state: ScoutState, runtime: Runtime[ScoutContext]) -> dict:
     llms = runtime.context.llms
     if llms is None:
         raise ConfigError("No LLM configured for this run.")
+    # The Store is read once per run and the result kept in state (D93): a resumed run then makes
+    # the same choices even if another run has since taught the Store something new.
+    first_read = "remembered" not in state
+    remembered = recall(runtime.store, runtime.context.user_id) if first_read else state["remembered"]
+    snapshot = {"remembered": remembered} if first_read else {}
+    usual = MARKETS[remembered.country].name if remembered.country else None
     policy = state.get("policy") or RunPolicy()
     overrides = state.get("overrides") or RequestOverrides()
     qa_log = state.get("qa_log", [])
@@ -258,11 +299,11 @@ def assess_request(state: ScoutState, runtime: Runtime[ScoutContext]) -> dict:
 
     try:
         assessment = llms.reason.invoke_structured(
-            assess_messages(state["raw_request"], qa_log, final=final), RequestAssessment
+            assess_messages(state["raw_request"], qa_log, final=final, usual_country=usual), RequestAssessment
         )
     except LLMOutputError as exc:  # the models answered, but never usably: retrying won't help
         log.warning("intake failed: %s", exc)
-        return {
+        return snapshot | {
             "needs_clarification": False,
             "abort_reason": "Could not read the request: the language models' answers did not fit "
             "the expected format, even after a retry. Try rephrasing the request.",
@@ -270,26 +311,28 @@ def assess_request(state: ScoutState, runtime: Runtime[ScoutContext]) -> dict:
     # LLMUnavailableError (outage, quota) is NOT caught: the run stops before this node, the
     # checkpoint keeps the user's answers, and `scout resume` retries from exactly here.
 
-    request, problems = build_request(assessment.parsed, overrides)
+    request, problems = build_request(assessment.parsed, overrides, remembered)
     proposed = [to_question(q) for q in assessment.questions]
     questions = number_questions(problems + proposed)  # validation problems take priority
 
     if questions and not final:
-        return {"needs_clarification": True, "pending_questions": questions}
+        return snapshot | {"needs_clarification": True, "pending_questions": questions}
 
     if request is None:  # out of rounds and still no usable role, location or market
         reasons = "; ".join(q.reason for q in problems)
-        return {
+        return snapshot | {
             "needs_clarification": False,
             "pending_questions": [],
             "abort_reason": f"Cannot search: {reasons}.",
         }
 
-    assumptions = default_assumptions(request, overrides, assessment.parsed) + assessment.assumptions
+    said = " ".join([state["raw_request"], *(qa.answer for qa in qa_log)])
+    assumptions = default_assumptions(request, overrides, assessment.parsed, remembered, said)
+    assumptions += assessment.assumptions
     assumptions += answer_notes(qa_log, request)
     if final:  # the model still saw ambiguity on the last round: we proceed, but say so
         assumptions += [f"Proceeded without clarifying: {q.reason}" for q in proposed]
-    return {
+    return snapshot | {
         "needs_clarification": False,
         "pending_questions": [],
         "request": request,

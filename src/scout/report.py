@@ -17,6 +17,7 @@ from collections.abc import Mapping, Sequence
 from urllib.parse import quote
 
 from scout.analysis.framing import money
+from scout.analysis.fx import about
 from scout.evidence import appendix
 from scout.models import (
     AuditResult,
@@ -201,11 +202,19 @@ def _salary_text(frame: BriefFrame, market: MarketStats, values: dict[str, str])
     if band is None or pay is None:
         return fill(pay.statement, values) if pay else "No postings, so no salary data."
     basis = "middle 50%" if band.basis == "p25-p75" else "full range"
-    return (
+    text = (
         f"{money(band.low, band.currency)} to {money(band.high, band.currency)} a year "
         f"({basis} of {band.disclosed} employer-disclosed salaries; median "
         f"{money(band.median, band.currency)}). Confidence: {pay.confidence} ({pay.basis})."
     )
+    c = frame.converted_pay
+    if c is not None:  # the user's currency, after the employers' own figures (D92)
+        text += (
+            f" In {c.currency}: about {about(c.low, c.currency)} to {about(c.high, c.currency)} "
+            f"(median about {about(c.median, c.currency)}), at the ECB reference rates of {c.rates_date} "
+            f"({c.rate})."
+        )
+    return text
 
 
 def compose(
@@ -247,6 +256,7 @@ def compose(
         recommendations=Recommendations(
             job_title=matching_option(draft.job_title, frame.title_options) or frame.title_options[0],
             salary_band=market.salary,
+            salary_band_converted=frame.converted_pay,
             salary_text=_salary_text(frame, market, values),
             lead_skills=[c.name for c in frame.lead_skills],
             skills_text=frame.skills_note,
@@ -317,7 +327,15 @@ def to_markdown(brief: Brief) -> str:
         f"# Talent market brief: {md(r.role)} in {md(place_and_country(r))}",
         "",
         f"_{brief.generated_at:%Y-%m-%d}{md(level)}{md(mode)} · salaries in {r.market.currency}"
-        + (f" (you asked for {md(r.currency)}: not converted)" if r.currency != r.market.currency else "")
+        + (
+            (
+                f" (band also in {md(r.currency)})"
+                if brief.recommendations.salary_band_converted
+                else f" ({md(r.currency)}: no band to convert)"
+            )
+            if r.currency != r.market.currency
+            else ""
+        )
         + " · "
         + ("offline replay of saved ads · " if offline else "")
         + f"{brief.run_notes.postings_analysed} postings read · words by {md(brief.written_by)}; "

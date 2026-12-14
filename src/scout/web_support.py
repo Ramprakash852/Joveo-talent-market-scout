@@ -15,6 +15,7 @@ from scout.config import Settings, load_settings
 from scout.graph import build_graph, open_checkpointer
 from scout.llm import build_llms, enable_llm_cache
 from scout.log import configure_logging
+from scout.memory import open_store
 from scout.models import Brief, SearchPlan
 from scout.sources import make_job_source
 from scout.sources.offline import saved_searches
@@ -42,7 +43,12 @@ def make_context(settings: Settings, source: str) -> ScoutContext:
 
 
 def open_graph(settings: Settings) -> Any:
-    return build_graph(open_checkpointer(settings.checkpoint_db))
+    """The same graph as the CLI, with both memories: checkpointer (the run), Store (the user)."""
+    return build_graph(open_checkpointer(settings.checkpoint_db), open_preferences(settings))
+
+
+def open_preferences(settings: Settings) -> Any:
+    return open_store(settings.preferences_db)
 
 
 def run_config(settings: Settings, thread_id: str) -> dict[str, Any]:

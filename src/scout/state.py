@@ -34,6 +34,7 @@ from scout.models import (
     MarketStats,
     Posting,
     PostingReading,
+    Preferences,
     QAPair,
     Question,
     RequestOverrides,
@@ -52,6 +53,7 @@ class ScoutState(TypedDict, total=False):
     policy: RunPolicy  # thresholds the routing functions compare against
 
     # --- Clarification (Phase 5) ---
+    remembered: Preferences  # the Store's preferences, read once per run so a resume decides the same (D93)
     request: HiringRequest  # the validated request; set once nothing blocks the search
     needs_clarification: bool  # routing flag written by assess_request
     pending_questions: list[Question]  # saved before pausing, so a resume never regenerates them
@@ -89,6 +91,9 @@ class ScoutState(TypedDict, total=False):
     brief_source: Literal["llm", "template"]  # whose words: the LLM's, or Python's templates
     brief_markdown: str
 
+    # --- Long-term memory (D93) ---
+    learned: list[str]  # what this run taught the Store, e.g. ["currency USD"] (remember_preferences)
+
 
 @dataclass
 class ScoutContext:
@@ -97,6 +102,7 @@ class ScoutContext:
     settings: Settings
     llms: LLMBundle | None = None  # built lazily by the CLI once a node needs an LLM
     job_source: Any = None  # a JobSource: live Adzuna or offline recordings (scout.sources)
+    user_id: str = "local"  # whose preferences the Store keeps (scout.memory); one person per machine
 
 
 def initial_state(
