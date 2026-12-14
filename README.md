@@ -55,7 +55,30 @@ scout web                              # the same agent in a local web page (nee
 ```
 
 **The web UI** (`scout web`, Streamlit) is a front end for the same graph and checkpointer, with no agent
-logic of its own:
+logic of its own.
+
+<table>
+  <tr>
+    <th>1. The request</th>
+    <th>2. The clarifying pause</th>
+    <th>3. The brief</th>
+  </tr>
+  <tr>
+    <td><a href="docs/web-ui.png"><img src="docs/web-ui.png" width="280" alt="The start page: a hiring
+request box with seniority, work mode and currency, and a sidebar to choose offline recordings or the
+live Adzuna API"></a></td>
+    <td><a href="docs/web-questions.png"><img src="docs/web-questions.png" width="280" alt="The run
+paused on 'Engineer, Texas': it needs two details before searching, starting with which type of
+engineer"></a></td>
+    <td><a href="docs/web-brief.png"><img src="docs/web-brief.png" width="280" alt="A finished brief for
+Software Engineer in Texas: 142 relevant postings, at least 66 employers, median pay USD 168,000, with
+tabs for the brief, run notes, evidence, hiring plan and JSON"></a></td>
+  </tr>
+</table>
+
+Click an image to see it full size.
+
+On the page:
 - the clarifying questions appear as a form, with the default pre-selected;
 - the plan review is a "Check the search before it runs" card: the job titles as chips you can remove
   or add, the place, scope and window, and the most the search can cost (Adzuna calls, or free offline);
