@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 
 import pytest
 
-from scout.analysis.framing import frame_brief
+from scout.analysis.framing import build_facts, frame_brief
 from scout.models import (
     AuditResult,
     BriefDraft,
@@ -16,7 +17,16 @@ from scout.models import (
     QAPair,
     RunNotes,
 )
-from scout.report import check_draft, compose, fill, md, template_draft, to_markdown
+from scout.report import (
+    OTHER_FINDINGS,
+    check_draft,
+    compose,
+    fill,
+    insight_group,
+    md,
+    template_draft,
+    to_markdown,
+)
 from tests.unit.test_framing import POLICY, REQUEST, attempt, offline, stats
 
 FRAME = frame_brief(REQUEST, POLICY, stats(), None, [attempt()])
@@ -168,11 +178,75 @@ def test_the_markdown_has_every_required_section():
     ):
         assert heading in text
     assert (
-        "1. 43 employers are hiring, so expect competition.  \n   _Demand and volume · **high** confidence"
-        in text
+        "### Demand & volume\n\n- **1.** 43 employers are hiring, so expect competition.  \n"
+        "  _Demand and volume · **high** confidence" in text
     )
     assert "- Which kind of engineer? → Software (the default)" in text
-    assert "**Salary band:** INR 600,000 to INR 1,950,000 a year (full range of 5 employer-disclosed" in text
+    assert "_Suggestions drawn from the figures above, for you to judge: not market facts._" in text
+    assert (
+        "**Suggested salary band:** INR 600,000 to INR 1,950,000 a year (full range of 5 employer-disclosed"
+        in text
+    )
+    assert "**Suggested job title:**" in text and "**Top skills to prioritise:**" in text
+    assert (
+        "**Medium confidence.** 42 employers posted this job" in text
+    )  # the outlook: label, reason, confidence
+    notes = text[text.index("## Run notes") :]
+    for part in ("**Data:** Live: the Adzuna API", "**Searches**", "**Search expansions**", "**Postings**",
+                 "**Assumptions**", "**Limitations and notes**"):  # fmt: skip
+        assert part in notes
+
+
+def grouped(text: str) -> list[str]:
+    """The insight groups and the insight numbers under each, in the order shown."""
+    body = text[text.index("## Insights") : text.index("## Recommendations")]
+    return re.findall(r"^### (.+)$|^- \*\*(\d+)\.\*\*", body, re.MULTILINE)
+
+
+def test_insights_are_grouped_by_what_they_are_about_and_keep_their_numbers():
+    pay_first = draft(insights=[*draft().insights[1:], draft().insights[0]])  # pay, skills, demand
+    text = to_markdown(brief(pay_first))
+    assert grouped(text) == [
+        ("Demand & volume", ""), ("", "3"), ("Compensation", ""), ("", "1"), ("Skills", ""), ("", "2")
+    ]  # fmt: skip
+    assert "### Seniority" not in text  # no insight about it: no empty section
+
+
+def test_every_topic_the_facts_can_have_has_a_group():
+    rich = stats(
+        work_mode_mix={"unknown": 40, "remote": 5, "hybrid": 3}, recent_matches=20, listed_matches=66,
+        share_last_7_days=0.3,
+    )  # fmt: skip
+    local = stats(evidence=10, employers=8)
+    topics = {f.topic for f in build_facts(REQUEST, POLICY, rich, local, [attempt()])}
+    assert {"Pay", "Skills", "Seniority", "Work mode", "The requested place alone"} <= topics
+    assert all(insight_group(t) != OTHER_FINDINGS for t in topics)
+    assert insight_group("Something new") == OTHER_FINDINGS
+
+
+def test_thin_salary_evidence_is_flagged_above_the_pay_insight():
+    text = to_markdown(brief())  # the pay insight rests on 5 salaries: low confidence
+    warning = text.index("> **Thin salary evidence** (5 postings")
+    assert text.index("### Compensation") < warning < text.index("- **2.** Directional: only 5")
+    solid = brief()
+    pay = solid.insights[1].model_copy(update={"confidence": "medium"})
+    solid = solid.model_copy(update={"insights": [solid.insights[0], pay, solid.insights[2]]})
+    assert "Thin salary evidence" not in to_markdown(solid)
+
+
+def test_a_broadened_search_is_listed_as_an_expansion_not_an_assumption():
+    widened = "Only 12 postings matched the job titles (need 30): searched the last 60 days"
+    run = notes().model_copy(
+        update={"searches": [attempt(), attempt(n=1, days=60)], "assumptions": ["Work mode: any", widened]}
+    )
+    result = brief().model_copy(update={"run_notes": run})
+    text = to_markdown(result)
+    expansions = text[text.index("**Search expansions**") : text.index("**Postings**")]
+    assumptions = text[text.index("**Assumptions**") : text.index("**Limitations and notes**")]
+    assert widened in expansions and widened not in assumptions and "Work mode: any" in assumptions
+    assert "- Search 1: Bangalore (city), last 30 days" in text  # the first search is not an expansion
+    assert "- Search 2 (broadened): Bangalore (city), last 60 days" in text
+    assert "- None: the search was not broadened." in to_markdown(brief())
 
 
 def test_text_from_postings_and_the_llm_cannot_inject_markup():
@@ -315,7 +389,8 @@ def test_a_whole_country_is_named_once_and_an_offline_header_says_replay():
     text = to_markdown(result)
     assert text.startswith("# Talent market brief: Data Analyst in India\n")
     assert "· offline replay of saved ads · 85 postings read ·" in text
-    assert "- 10 fetched, 5 unique, 1 repost left out;" in text
+    assert "- 10 fetched, 5 unique, 1 repost left out." in text
+    assert "**Data:** Offline replay: ads saved during earlier live searches, not Adzuna today" in text
     live = to_markdown(brief())
     assert live.startswith("# Talent market brief: Data Analyst in Bangalore, India\n")
-    assert "offline replay" not in live and "4 reposts left out" in live
+    assert "offline replay" not in live.casefold() and "4 reposts left out" in live

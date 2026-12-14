@@ -13,11 +13,13 @@ from scout.web_support import (
     brief_sections,
     clarification_answers,
     cost_line,
+    decision_lines,
     default_option,
     evidence_rows,
     headline,
     no_math,
     plan_edits,
+    process_lines,
     role_card,
     run_status,
 )
@@ -72,6 +74,9 @@ def test_the_brief_is_split_from_its_run_notes_and_the_appendix_becomes_a_table(
     body, notes = brief_sections(markdown)
     assert body == "# Brief\n\nSummary\n\n" and notes == "## Run notes\n\nnotes\n\n"
     assert brief_sections("# no notes") == ("# no notes", "")
+    shown_above = "# Brief\n\n> **Offline replay: 5 of the\\* saved ads**\n\n## Summary\n\n## Run notes\n"
+    body, _ = brief_sections(shown_above, "Offline replay: 5 of the* saved ads")
+    assert body == "# Brief\n\n## Summary\n\n"  # the page shows the banner once, above the figures
 
 
 def test_evidence_rows_and_dollar_signs():
@@ -190,12 +195,10 @@ def brief_with_band(converted=None, listed=None):
 
 def test_the_headline_figures_are_the_brief_own():
     figures = headline(brief_with_band())
-    assert [label for label, _, _ in figures] == [
-        "Hiring outlook", "Postings for this job", "Employers hiring", "Median pay"
-    ]  # fmt: skip
-    assert figures[1][1:] == ("48", "of the 85 read")
-    assert figures[2][1] == "43"
-    assert figures[3][1] == "INR 1,450,000"
+    assert [label for label, _, _ in figures] == ["Postings for this job", "Employers hiring", "Median pay"]
+    assert figures[0][1:] == ("48", "of the 85 read")
+    assert figures[1][1] == "43"
+    assert figures[2][1] == "INR 1,450,000"
     usd = ConvertedPay(
         currency="USD",
         low=6_492,
@@ -204,5 +207,53 @@ def test_the_headline_figures_are_the_brief_own():
         rate="1 USD = 92.43 INR",
         rates_date="2026-12-11",
     )
-    assert "about USD 15,700 at the ECB rates of 2026-12-11" in headline(brief_with_band(usd))[3][2]
-    assert headline(brief_with_band(listed=120))[2][1] == "at least 43"  # a sampled market
+    assert "about USD 15,700 at the ECB rates of 2026-12-11" in headline(brief_with_band(usd))[2][2]
+    assert headline(brief_with_band(listed=120))[1][1] == "at least 43"  # a sampled market
+
+
+WIDENED = "Only 12 postings matched the job titles (need 30): searched the last 60 days"
+
+
+def test_the_decisions_card_says_when_nothing_needed_deciding():
+    ran = {"search_plan": PLAN, "search_attempts": ["one"], "assumptions": []}
+    first, search = decision_lines(ran)
+    assert first == "No clarification or search expansion was required."
+    assert search.startswith("Search: Software Engineer") and search.endswith(
+        "approved automatically (plan review skipped)"
+    )
+    assert decision_lines({"assumptions": []}) == []  # nothing decided yet: no conclusion either
+
+
+def test_the_decisions_card_lists_questions_the_search_and_any_broadening():
+    asked = [QAPair(round=1, question="Which engineer?", answer="Software Engineer", used_default=True)]
+    ran = {"search_plan": PLAN, "search_attempts": ["one"], "qa_log": asked, "assumptions": [WIDENED]}
+    lines = decision_lines(ran)
+    assert lines[0] == "Asked: Which engineer? → Software Engineer (the default)"
+    assert lines[1].startswith("Search: Software Engineer")
+    assert lines[2] == f"Search broadened: {WIDENED}"
+    clear_but_widened = decision_lines(ran | {"qa_log": []})
+    assert clear_but_widened[0] == "The request was clear: no clarifying questions were needed."
+    not_widened = decision_lines(ran | {"assumptions": []})
+    assert not_widened[-1] == "The search was not broadened."
+    unasked = ran | {"qa_log": [], "assumptions": ["Proceeded without clarifying: two cities named"]}
+    assert decision_lines(unasked)[0] == "Proceeded without clarifying: two cities named"  # not "clear"
+    assert decision_lines({"abort_reason": "Adzuna does not cover Peru"}) == [
+        "Stopped: Adzuna does not cover Peru"
+    ]
+
+
+def test_the_process_card_keeps_retrieved_relevant_read_and_data_counts_apart():
+    lines = process_lines(brief_with_band())
+    assert lines[0] == "Data: Live: the Adzuna API, searched on 2026-12-13."
+    assert lines[1] == "Searches: 1 search, not broadened."
+    twice = brief_with_band()
+    twice = twice.model_copy(
+        update={"run_notes": twice.run_notes.model_copy(update={"searches": twice.run_notes.searches * 3})}
+    )
+    assert process_lines(twice)[1] == "Searches: 3 searches (2 broadened)."
+    assert lines[2:] == [
+        "95 fetched, 89 unique, 4 reposts left out.",
+        "85 read by the LLM (0 could not be read).",
+        "48 the same job; 48 at the requested level (the evidence).",
+        "Of the evidence, 5 disclose a salary and 12 name a skill.",
+    ]

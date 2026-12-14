@@ -105,26 +105,45 @@ def _show_steps(steps: list[tuple[str, list[tuple[str, str]]]]) -> None:
 
 
 def _role_card(snapshot, thread: str) -> None:
-    """What the agent understood, where each value came from, and where the run is."""
+    """1. The request only: what was asked for, and where each value came from. No analysis."""
     values = snapshot.values or {}
     with st.container(border=True):
         top = st.columns([3, 2])
         top[0].markdown("**Role details**")
         top[1].caption(f"{ws.run_status(snapshot)} · run `{thread}`")
+        if values.get("raw_request"):
+            st.caption(ws.no_math(f"You asked for: {values['raw_request']}"))
         rows = ws.role_card(values)
         for column, (label, value, tag) in zip(st.columns(len(rows)), rows, strict=True):
             column.caption(label)
             column.markdown(ws.no_math(value) or "—")
             if tag:
                 column.badge(tag, color="gray")
-        answered = ws.answered_lines(values)
-        searched = ws.approved_search(values)
-        if answered or searched:
-            with st.expander("What you decided", expanded=False):
-                for line in answered:
-                    st.markdown(f"- {ws.no_math(line)}")
-                if searched:
-                    st.markdown(f"- Search: {ws.no_math(searched)}")
+
+
+def _decisions_card(values: dict[str, Any]) -> None:
+    """2. The decisions: questions and answers, the search and who approved it, any broadening."""
+    lines = ws.decision_lines(values)
+    if not lines:
+        return
+    with st.container(border=True):
+        st.markdown("**What you decided**")
+        st.markdown("\n".join(f"- {ws.no_math(line)}" for line in lines))
+
+
+def _process_card(values: dict[str, Any], thread: str) -> None:
+    """3. What the agent did: live or offline, the searches and the postings, then each step."""
+    brief = values.get("brief")
+    steps = st.session_state.get("steps", {}).get(thread)
+    if not isinstance(brief, Brief) and not steps:
+        return
+    with st.container(border=True):
+        st.markdown("**What the agent did**")
+        if isinstance(brief, Brief):
+            st.markdown("\n".join(f"- {ws.no_math(line)}" for line in ws.process_lines(brief)))
+        if steps:
+            with st.expander("Each step, as it ran", expanded=False):
+                _show_steps(steps)
 
 
 def _run(graph, payload: Any, thread: str, source: str | None) -> None:
@@ -258,26 +277,28 @@ def _outcome(values: dict[str, Any], thread: str) -> None:
     if not isinstance(brief, Brief):
         st.markdown(ws.no_math(markdown))
         return
-    if brief.banner:
+    if brief.banner:  # Python's warning (thin evidence, offline replay...): above every figure
         st.warning(brief.banner)
-    for column, (label, value, hint) in zip(st.columns(4), ws.headline(brief), strict=True):
+    st.markdown("**Quick market metrics**")
+    figures = ws.headline(brief)
+    for column, (label, value, hint) in zip(st.columns(len(figures)), figures, strict=True):
         column.metric(label, value, help=hint, border=True)
-    body, notes = ws.brief_sections(markdown)
+    body, notes = ws.brief_sections(markdown, brief.banner)  # the banner is shown once, above
     plan = hiring_plan(brief)  # the next step: a draft from the brief's own figures (D94)
     plan_md = plan_markdown(plan, thread)
-    tabs = st.tabs(["Brief", f"Evidence ({len(brief.evidence)})", "Hiring plan (draft)", "Run notes", "JSON"])
-    with tabs[0]:
+    tabs = st.tabs(["Brief", "Run notes", f"Evidence ({len(brief.evidence)})", "Hiring plan (draft)", "JSON"])
+    with tabs[0]:  # summary, hiring outlook, grouped insights, then the recommendations
         st.markdown(ws.no_math(body))
     with tabs[1]:
+        st.markdown(ws.no_math(notes))
+    with tabs[2]:
         st.dataframe(
             ws.evidence_rows(brief),
             hide_index=True,
             column_config={"Link": st.column_config.LinkColumn("Link", display_text="ad")},
         )
-    with tabs[2]:
-        st.markdown(ws.no_math(plan_md))
     with tabs[3]:
-        st.markdown(ws.no_math(notes))
+        st.markdown(ws.no_math(plan_md))
     with tabs[4]:
         st.json(brief.model_dump(mode="json"), expanded=False)
     a, b, c = st.columns(3)
@@ -303,11 +324,10 @@ def main() -> None:
     if snapshot.created_at is None:
         st.error(f"No saved run with thread id {thread!r}.")
         return
+    values = snapshot.values or {}
     _role_card(snapshot, thread)
-    steps = st.session_state.get("steps", {}).get(thread)
-    if steps:
-        with st.expander("What the agent did", expanded=False):
-            _show_steps(steps)
+    _decisions_card(values)
+    _process_card(values, thread)
     if snapshot.interrupts:
         pending = snapshot.interrupts[0]
         if pending.value.get("kind") == "clarification":

@@ -86,23 +86,22 @@ def test_a_run_through_both_pauses_to_the_brief(page):
     text = card_text(page)
     assert "Waiting for you to check the search" in text
     assert "Software Engineer" in text and "Texas, United States (region)" in text  # the role card
-    assert "Which engineer? → Software Engineer" in text  # the answered card
+    assert "Asked: Which engineer? → Software Engineer" in text  # the decisions card
+    assert "You asked for: Engineer, Texas" in text  # the role card: the request itself
     assert "Free: an offline replay of saved ads, no API calls." in text  # the cost, before it runs
 
     labelled(page, "Search").click().run()
     assert not page.exception
     tabs = [t.label for t in page.tabs]
-    assert tabs[0] == "Brief" and tabs[1].startswith("Evidence (")
-    assert tabs[2:] == ["Hiring plan (draft)", "Run notes", "JSON"]
-    assert [m.label for m in page.metric] == [
-        "Hiring outlook",
-        "Postings for this job",
-        "Employers hiring",
-        "Median pay",
-    ]
+    assert tabs[:2] == ["Brief", "Run notes"] and tabs[2].startswith("Evidence (")
+    assert tabs[3:] == ["Hiring plan (draft)", "JSON"]
+    assert [m.label for m in page.metric] == ["Postings for this job", "Employers hiring", "Median pay"]
     text = card_text(page)
     assert "Brief ready" in text
     assert "Search: Software Engineer" in text and "approved by you" in text
+    assert "The search was not broadened." in text
+    assert "**What the agent did**" in text and "Searches: 1 search, not broadened." in text
+    assert text.count("Data: Live: the Adzuna API") == 1  # the fake source counts as live
     assert "Talent market brief: Software Engineer in Texas, United States" in text
     assert "Which engineer? → Software Engineer" in text  # the answers reached the run notes
     assert "# Draft hiring plan: Software Engineer" in text  # the plan tab, from the brief's own figures

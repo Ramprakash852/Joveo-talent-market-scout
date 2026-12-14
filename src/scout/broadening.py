@@ -82,6 +82,14 @@ def window_start_pages(
     return starts
 
 
+WIDEN_NOTE = "postings matched the job titles (need "  # in every broadening note (next_search)
+
+
+def is_widen_note(text: str) -> bool:
+    """True for the note a wider search leaves in the run's assumptions: a search decision."""
+    return text.startswith("Only ") and WIDEN_NOTE in text
+
+
 def next_search(
     plan: SearchPlan,
     request: HiringRequest,
@@ -115,7 +123,7 @@ def next_search(
     else:
         return None
     wider = plan.model_copy(update={**changes, "queries": queries, "max_calls": policy.broaden_max_calls})
-    note = f"Only {relevant} postings matched the job titles (need {policy.min_relevant_postings}): {action}"
+    note = f"Only {relevant} {WIDEN_NOTE}{policy.min_relevant_postings}): {action}"
     if dropped:
         reasons = ", ".join(f"{title!r} ({why})" for title, why in dropped.items())
         note += f"; no longer searching {reasons}"

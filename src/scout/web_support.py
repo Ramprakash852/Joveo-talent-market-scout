@@ -13,6 +13,7 @@ from typing import Any
 
 from scout.analysis.framing import money, number
 from scout.analysis.fx import about
+from scout.broadening import is_widen_note
 from scout.config import Settings, load_settings
 from scout.graph import build_graph, open_checkpointer
 from scout.llm import build_llms, enable_llm_cache
@@ -20,7 +21,7 @@ from scout.log import configure_logging
 from scout.memory import open_store
 from scout.models import Brief, HiringRequest, QAPair, SearchPlan
 from scout.progress import plan_line
-from scout.report import place_and_country
+from scout.report import data_source, md, place_and_country, postings_lines
 from scout.sources import make_job_source
 from scout.sources.offline import saved_searches
 from scout.state import ScoutContext
@@ -106,9 +107,12 @@ def default_option(question: Mapping[str, Any]) -> int:
 
 
 # --- The finished brief, for the page -----------------------------------------------------------
-def brief_sections(markdown: str) -> tuple[str, str]:
-    """(the brief itself, its run notes), split at the run notes; the appendix becomes a table."""
+def brief_sections(markdown: str, banner: str | None = None) -> tuple[str, str]:
+    """(the brief itself, its run notes), split at the run notes; the appendix becomes a table.
+    The banner is left out of the brief when the page already shows it above the figures."""
     body, _, rest = markdown.partition("## Run notes")
+    if banner:
+        body = body.replace(f"> **{md(banner)}**\n\n", "", 1)
     notes = rest.split("## Appendix", 1)[0]
     return body, ("## Run notes" + notes) if rest else ""
 
@@ -176,6 +180,43 @@ def answered_lines(values: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def decision_lines(values: Mapping[str, Any]) -> list[str]:
+    """What was decided before and during the search: was the request clear (or what was asked
+    and answered), the search and who approved it, and whether it was broadened. From the run's
+    own records only; the conclusions ("clear", "not broadened") once the search has run."""
+    said = list(values.get("assumptions") or [])
+    asked = [f"Asked: {line}" for line in answered_lines(values)]
+    unasked = [a for a in said if a.startswith("Proceeded without clarifying")]
+    widened = [f"Search broadened: {a}" for a in said if is_widen_note(a)]
+    searched = approved_search(values)
+    clear = not asked and not unasked  # "proceeded without clarifying" is not a clear request
+    lines = [*asked, *unasked]
+    if searched:
+        if clear and not widened:
+            lines.insert(0, "No clarification or search expansion was required.")
+        elif clear:
+            lines.insert(0, "The request was clear: no clarifying questions were needed.")
+        lines.append(f"Search: {searched}")
+        lines += widened or ([] if clear else ["The search was not broadened."])
+    if values.get("abort_reason"):
+        lines.append(f"Stopped: {values['abort_reason']}")
+    return lines
+
+
+def process_lines(brief: Brief) -> list[str]:
+    """What the agent did, from the finished brief: live or offline, the searches, the postings."""
+    searches = brief.run_notes.searches
+    broadened = len(searches) - 1
+    ran = (
+        f"{len(searches)} searches ({broadened} broadened)."
+        if broadened
+        else "1 search, not broadened."
+        if searches
+        else "No search ran."
+    )
+    return [f"Data: {data_source(brief)}", f"Searches: {ran}", *postings_lines(brief)]
+
+
 def approved_search(values: Mapping[str, Any]) -> str | None:
     """The search that ran, and who approved it; None before the search was approved."""
     plan = values.get("search_plan")
@@ -203,8 +244,9 @@ def cost_line(source: str | None, settings: Settings, calls_made: int) -> str:
 
 
 def headline(brief: Brief) -> list[tuple[str, str, str]]:
-    """(label, value, help) for the figures shown above the brief; all are the brief's own."""
-    market, outlook = brief.market, brief.hiring_outlook
+    """(label, value, help) for the quick figures above the brief; all are the brief's own. The
+    outlook is not repeated here: the brief's own section shows it with its reason."""
+    market = brief.market
     band, converted = brief.recommendations.salary_band, brief.recommendations.salary_band_converted
     if band is not None:
         pay = money(band.median, band.currency)
@@ -216,7 +258,6 @@ def headline(brief: Brief) -> list[tuple[str, str, str]]:
         pay, pay_help = "not disclosed", "too few postings disclose a salary"
     floor = "at least " if market.listed_matches else ""  # a sampled market: counts are of the sample
     return [
-        ("Hiring outlook", outlook.label, f"{outlook.confidence} confidence"),
         ("Postings for this job", number(market.evidence), f"of the {number(market.read)} read"),
         ("Employers hiring", f"{floor}{number(market.employers)}", "in those postings"),
         ("Median pay", pay, pay_help),

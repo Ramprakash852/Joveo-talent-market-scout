@@ -6,7 +6,7 @@ import itertools
 
 import pytest
 
-from scout.broadening import can_widen, next_search, titles_to_repeat
+from scout.broadening import can_widen, is_widen_note, next_search, titles_to_repeat
 from scout.models import HiringRequest, JobQuery, Posting, QueryResult, RunPolicy, SearchAttempt, SearchPlan
 
 POLICY = RunPolicy(min_relevant_postings=30, broaden_days_old=60, broaden_max_calls=2)
@@ -32,6 +32,13 @@ def test_first_look_further_back_in_the_same_place():
     wider, note = step(plan())
     assert (wider.where, wider.scope, wider.max_days_old, wider.max_calls) == ("Austin", "city", 60, 2)
     assert note == "Only 12 postings matched the job titles (need 30): searched the last 60 days"
+
+
+def test_every_broadening_note_is_recognised_as_a_search_decision():
+    notes = [step(plan())[1], step(plan(days=60), IN_TEXAS)[1], step(plan(days=60), [])[1]]
+    assert all(is_widen_note(n) for n in notes)
+    assert not is_widen_note("Seniority: all levels (not specified)")
+    assert not is_widen_note("Only Bangalore itself was searched")
 
 
 def test_then_a_city_widens_to_the_region_of_the_postings_found():

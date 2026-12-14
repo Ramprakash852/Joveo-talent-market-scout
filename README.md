@@ -56,16 +56,21 @@ scout web                              # the same agent in a local web page (nee
 
 **The web UI** (`scout web`, Streamlit) is a front end for the same graph and checkpointer, with no agent
 logic of its own:
-- a role card shows what the agent understood (role, place, level, work mode, currency), which values
-  were remembered or not specified, and where the run is;
-- the clarifying questions appear as a form, with the default pre-selected; answered ones stay as a
-  "What you decided" card;
+- the clarifying questions appear as a form, with the default pre-selected;
 - the plan review is a "Check the search before it runs" card: the job titles as chips you can remove
   or add, the place, scope and window, and the most the search can cost (Adzuna calls, or free offline);
-- each step shows as it finishes;
-- the brief opens with four headline figures (outlook, postings for this job, employers, median pay),
-  then tabs for the brief, the evidence table (with links to the ads), a draft hiring plan, the run
-  notes and the JSON, plus downloads;
+- a run's page reads top to bottom, each part with one job:
+  1. **Role details**: the request only (role, place, level, work mode, currency, each marked when it
+     was remembered or not specified), and where the run is;
+  2. **What you decided**: the questions and answers (or that the request was clear), the search and
+     who approved it, and any broadening;
+  3. **What the agent did**: live or offline, the searches, and the postings at each step (fetched,
+     unique, read, the same job, the evidence, how many disclose a salary or name a skill), with each
+     step's log;
+  4. **Quick market metrics**: postings for this job, employers hiring, median pay;
+  5. tabs: the **brief** (summary, hiring outlook, insights grouped by topic, then the recommendations),
+     the **run notes**, the **evidence** table (with links to the ads), a **draft hiring plan** and the
+     **JSON**, plus downloads;
 - the sidebar chooses the data: offline recordings by default (it lists the searches saved for
   offline), and live Adzuna only after you tick a confirmation;
 - a run can be reopened by its thread id, even mid-pause.
@@ -205,8 +210,14 @@ A model that answers badly gets one repair round with its rejected answer.
 
 ## The brief
 
-- **Summary, insights, recommendations** (job title, salary band, skills to lead with), **hiring
-  outlook** and **run notes** (questions and answers, every search, the postings funnel, assumptions).
+- In this order: a **summary**; the **hiring outlook** (label, reason, confidence and the rule's steps);
+  the **insights**, grouped under Demand & volume, Compensation, Skills, Seniority and Work mode (only
+  the groups with a finding), each keeping its number, confidence, posting count and evidence;
+  **recommendations** (job title, salary band, skills to prioritise), marked as suggestions rather than
+  market facts; and **run notes** (live or offline, questions and answers, every search and any
+  broadening, the postings funnel, assumptions, limitations, the audit).
+- **Thin salary evidence is flagged.** When the pay finding has low confidence, a line above it says to
+  read the pay figures as directional, not as the market rate.
 - **Confidence** on every insight: high from 30 postings, medium from 10, low below. It is one level lower
   when a finding covers under half of the postings, includes a wider area, or 20% or more could not be
   read.
@@ -263,14 +274,14 @@ brief, not by a graph node, so any saved run gets one and it cannot disagree wit
 - **Free tiers are slow and sometimes unavailable.** Runs saw HTTP 503 and 504 errors, absorbed by the
   fallbacks. A reading quota stops the run until it resets; `scout resume` continues.
 - **Tested live on two markets only:** the free Adzuna test key allows 25 calls. Everything else runs on
-  606 offline tests and recorded data.
+  614 offline tests and recorded data.
 - **Not built:** a deployment (a public page would spend the API keys' quota). The web UI is local only,
   and the Store keeps one user per machine; a deployment would key it by the signed-in user.
 
 ## Tests and evaluations
 
 ```bash
-pytest          # 606 tests, offline: fake LLMs and job sources, no keys, no network
+pytest          # 614 tests, offline: fake LLMs and job sources, no keys, no network
 ruff check .
 python evals/intake_eval.py   # live, on the real model: the intake pause (~25 free calls)
 python evals/plan_eval.py     # live: the planner's tool calls on 12 requests

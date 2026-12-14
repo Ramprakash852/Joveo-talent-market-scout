@@ -16,8 +16,9 @@ import re
 from collections.abc import Mapping, Sequence
 from urllib.parse import quote
 
-from scout.analysis.framing import money
+from scout.analysis.framing import money, offline_source
 from scout.analysis.fx import about
+from scout.broadening import is_widen_note
 from scout.evidence import appendix
 from scout.models import (
     AuditResult,
@@ -302,7 +303,8 @@ def _search_line(i: int, attempt: SearchAttempt) -> str:
                 f"{q.title}: {q.fetched} of {q.total_matches if q.total_matches is not None else '?'}{recent}"
             )
     return (
-        f"Search {i}: {attempt.where} ({attempt.scope}), last {attempt.max_days_old} days, "
+        f"Search {i}{' (broadened)' if i > 1 else ''}: {attempt.where} ({attempt.scope}), "
+        f"last {attempt.max_days_old} days, "
         f"{attempt.source}. {'; '.join(parts)}. {attempt.new_postings} new postings; "
         f"{attempt.relevant_after} matching the titles so far."
     )
@@ -316,6 +318,50 @@ def place_and_country(request: HiringRequest) -> str:
 
 def plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+# The insight topics (framing.build_facts) in the groups a reader looks for. Unknown topics, e.g.
+# from a brief saved by another version, go last under "Other findings".
+INSIGHT_GROUPS = {
+    "Demand & volume": (
+        "Demand and volume", "The requested place alone", "Top hiring employers", "How recent",
+        "Job titles in use",
+    ),
+    "Compensation": ("Pay",),
+    "Skills": ("Skills",),
+    "Seniority": ("Seniority",),
+    "Work mode": ("Work mode",),
+}  # fmt: skip
+OTHER_FINDINGS = "Other findings"
+
+
+def insight_group(topic: str) -> str:
+    return next((group for group, topics in INSIGHT_GROUPS.items() if topic in topics), OTHER_FINDINGS)
+
+
+def data_source(brief: Brief) -> str:
+    """Live or offline, said as plainly as the banner: offline counts are of saved ads."""
+    if offline_source(brief.run_notes.searches):
+        return (
+            "Offline replay: ads saved during earlier live searches, not Adzuna today, so every figure "
+            "describes the saved ads, not today's market."
+        )
+    if brief.run_notes.searches:
+        return f"Live: the Adzuna API, searched on {brief.generated_at:%Y-%m-%d}."
+    return "No search ran."
+
+
+def postings_lines(brief: Brief) -> list[str]:
+    """What happened to the postings, step by step: the same figures as the run notes always had,
+    plus how many of the evidence carry a salary or name a skill (they differ, D65)."""
+    f, notes, market = brief.run_notes.funnel, brief.run_notes, brief.market
+    return [
+        f"{f.fetched} fetched, {f.unique} unique, {plural(f.reposts, 'repost')} left out.",
+        f"{notes.postings_analysed} read by the LLM ({notes.postings_not_read} could not be read).",
+        f"{market.same_job} the same job; {market.evidence} at the requested level (the evidence).",
+        f"Of the evidence, {market.salary_disclosed} disclose a salary and {market.skills_named_in} "
+        "name a skill.",
+    ]
 
 
 def to_markdown(brief: Brief) -> str:
@@ -352,9 +398,9 @@ def to_markdown(brief: Brief) -> str:
     out += [
         f"## Hiring outlook: {o.label}",
         "",
-        md(o.reason),
+        f"**{o.confidence.capitalize()} confidence.** {md(o.reason)}",
         "",
-        f"_Confidence: {o.confidence}. How the rule chose it:_",
+        "_How the rule set the label:_",
         "",
     ]
     out += [f"- {md(step)}" for step in o.rule_steps] + [""]
@@ -364,29 +410,44 @@ def to_markdown(brief: Brief) -> str:
         out += ["No findings: there were no postings for this job.", ""]
     refs = {e.id: e.ref for e in brief.evidence}
     evidence = [e.ref for e in brief.evidence if e.in_evidence]
-    for i, insight in enumerate(brief.insights, 1):
-        cited = citation(i, insight.evidence_ids, refs, evidence)
-        out += [
-            f"{i}. {md(insight.text)}  ",
-            f"   _{md(insight.topic)} · **{insight.confidence}** confidence · {md(insight.basis)}"
-            + (f" · evidence: {cited}" if cited else "")
-            + "_",
-        ]
-    out.append("")
+    numbered = list(enumerate(brief.insights, 1))  # numbers kept: the appendix refers to them
+    for group in [*INSIGHT_GROUPS, OTHER_FINDINGS]:
+        found = [(i, insight) for i, insight in numbered if insight_group(insight.topic) == group]
+        if not found:
+            continue
+        out += [f"### {group}", ""]
+        for i, insight in found:
+            if insight.topic == "Pay" and insight.confidence == "low":
+                out += [
+                    f"> **Thin salary evidence** ({md(insight.basis)}): read the pay figures as "
+                    "directional, not as the market rate.",
+                    "",
+                ]
+            cited = citation(i, insight.evidence_ids, refs, evidence)
+            out += [
+                f"- **{i}.** {md(insight.text)}  ",
+                f"  _{md(insight.topic)} · **{insight.confidence}** confidence · {md(insight.basis)}"
+                + (f" · evidence: {cited}" if cited else "")
+                + "_",
+            ]
+        out.append("")
 
     rec = brief.recommendations
     skills = ", ".join(md(s) for s in rec.lead_skills) or "no evidence-based list"
     out += [
         "## Recommendations",
         "",
-        f"- **Job title:** {md(rec.job_title)}",
-        f"- **Salary band:** {md(rec.salary_text)}",
-        f"- **Lead the job description with:** {skills} ({md(rec.skills_text)})",
+        "_Suggestions drawn from the figures above, for you to judge: not market facts._",
+        "",
+        f"- **Suggested job title:** {md(rec.job_title)}",
+        f"- **Suggested salary band:** {md(rec.salary_text)}",
+        f"- **Top skills to prioritise:** {skills} ({md(rec.skills_text)})",
         "",
     ]
 
     notes = brief.run_notes
-    out += ["## Run notes", "", "**Questions asked**", ""]
+    widened = [a for a in notes.assumptions if is_widen_note(a)]
+    out += ["## Run notes", "", f"**Data:** {md(data_source(brief))}", "", "**Questions asked**", ""]
     if notes.questions:
         for qa in notes.questions:
             used = " (the default)" if qa.used_default else ""
@@ -395,21 +456,13 @@ def to_markdown(brief: Brief) -> str:
         out.append("- None: the request was clear enough to search.")
     out += ["", "**Searches**", ""]
     out += [f"- {md(_search_line(i, a))}" for i, a in enumerate(notes.searches, 1)] or ["- No search ran."]
-    f = notes.funnel
-    out += [
-        "",
-        "**Postings**",
-        "",
-        f"- {f.fetched} fetched, {f.unique} unique, {plural(f.reposts, 'repost')} left out; "
-        f"{notes.postings_analysed} read by the LLM ({notes.postings_not_read} could not be read); "
-        f"{brief.market.same_job} the same job; {brief.market.evidence} at the requested level "
-        "(the evidence).",
-        "",
-        "**Assumptions**",
-        "",
-    ]
-    out += [f"- {md(a)}" for a in notes.assumptions] or ["- None."]
-    out += ["", "**Notes**", ""]
+    out += ["", "**Search expansions**", ""]
+    out += [f"- {md(a)}" for a in widened] or ["- None: the search was not broadened."]
+    out += ["", "**Postings**", ""]
+    out += [f"- {line}" for line in postings_lines(brief)]
+    out += ["", "**Assumptions**", ""]
+    out += [f"- {md(a)}" for a in notes.assumptions if a not in widened] or ["- None."]
+    out += ["", "**Limitations and notes**", ""]
     out += [f"- {md(n)}" for n in notes.notes] or ["- None."]
     out += ["", *_audit_lines(brief), "", *_appendix_lines(brief)]
     return "\n".join(out) + "\n"
