@@ -6,7 +6,10 @@ design decisions are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Architecture
 
-A LangGraph `StateGraph` of 14 nodes, built on one rule: **the graph decides when, the LLM reads and
+<img src="docs/graph.png" align="right" width="250" alt="The agent graph: 14 nodes from assess_request
+to remember_preferences; dashed arrows are the graph's decisions, solid arrows always run">
+
+A LangGraph `StateGraph` of 14 nodes (right: dashed arrows are decisions), built on one rule: **the graph decides when, the LLM reads and
 judges, Python counts.**
 - **The LLM** does what needs language: reading the request, choosing title variants through a bound
   `search_jobs` tool, reading each posting, writing the prose.
