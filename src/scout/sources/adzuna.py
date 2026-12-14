@@ -56,7 +56,7 @@ log = logging.getLogger(__name__)
 
 BASE_URL = "https://api.adzuna.com/v1/api/jobs/{country}/search/{page}"
 TIMEOUT = (5, 20)  # seconds to connect, seconds to read
-CITY_RADIUS_KM = 25  # the spec's default radius is ambiguous (5 or 10 km), so we always send it
+CITY_RADIUS_KM = 25  # Adzuna's documented default radius is ambiguous (5 or 10 km), so we always send it
 # Quota wording seen from API gateways, in prose or as codes ("Rate limited", "rate-limit",
 # "QUOTA_EXCEEDED"). Not the bare word "limit". It is only read from answers that cannot be
 # echoing our query: a 400 or 404 may repeat a title such as "Sales Quota Analyst".

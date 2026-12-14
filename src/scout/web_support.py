@@ -133,7 +133,7 @@ def evidence_rows(brief: Brief) -> list[dict[str, Any]]:
     ]
 
 
-# --- Cards in the style of Joveo's own agent (D94) ---------------------------------------------
+# --- Cards (D94) ---------------------------------------------------------------------------------
 def role_card(values: Mapping[str, Any]) -> list[tuple[str, str, str]]:
     """(label, value, where it came from) for the role card: what the agent understood. A value
     the user did not give is tagged "remembered" (the Store, D93) or "not specified"."""

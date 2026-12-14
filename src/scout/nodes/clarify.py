@@ -1,4 +1,4 @@
-"""Intake and clarification: Step 1 and the Step 2 human-in-the-loop pause.
+"""Intake and clarification: reading the request, and the human-in-the-loop pause.
 
 assess_request  LLM reads the request; Python validates it and decides what to ask.
 ask_user        interrupt() ONLY. On resume LangGraph re-runs a node from its first
@@ -40,7 +40,7 @@ from scout.state import ScoutContext, ScoutState
 
 log = logging.getLogger(__name__)
 
-# The assessment allows 1-3 questions. One question per topic (role, location) is what keeps
+# At most 3 questions. One question per topic (role, location) is what keeps
 # it targeted, so in practice at most two are asked; the cap documents the outer limit.
 MAX_QUESTIONS = 3
 MAX_ANSWER_CHARS = 200

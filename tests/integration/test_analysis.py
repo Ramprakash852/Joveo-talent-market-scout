@@ -107,7 +107,7 @@ def test_a_posting_cannot_close_its_own_tag():
 
 
 def test_more_than_200_postings_are_read_in_parallel_batches_each_once(settings):
-    """The assessment's 'more than 200 postings': 260 postings, 13 batches of 20, at most 2 at once."""
+    """A large run (more than 200 postings): 260 postings, 13 batches of 20, at most 2 at once."""
     busy, most = 0, 0
     lock = threading.Lock()
 

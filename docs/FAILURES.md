@@ -1,6 +1,6 @@
 # Failure modes: what goes wrong, what the user sees, and the test that proves it
 
-The agent must not crash or return garbage (assessment, step 6). Each row below names a failure, what
+The agent must not crash or return garbage. Each row below names a failure, what
 happens, and the offline test that shows it (`tests/...::test_name`).
 
 Three rules hold throughout:

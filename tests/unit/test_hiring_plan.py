@@ -90,7 +90,7 @@ def test_each_line_names_its_postings_by_e_number():
 def test_the_outlook_says_what_it_means_for_the_plan_with_the_median_when_pay_matters():
     hard = hiring_plan(a_brief(label="Hard to fill")).outlook.text
     assert hard.startswith("Hard to fill (") and "Budget above the median" in hard
-    assert "the assessment defines it as scarce talent or high demand" in hard  # a definition, not a fact
+    assert "the label stands for scarce talent or high demand" in hard  # a definition, not a fact
     assert "postings show demand only, not supply)" in hard  # D96
     assert (
         "The median disclosed salary is INR 1,450,000 (from 5 employer-disclosed salaries, low confidence)."

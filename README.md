@@ -8,9 +8,9 @@ can open; the LLM reads the postings and writes the words.
 
 **See it first:** [two real sample runs](samples/). One is a clear request that goes straight through;
 the other is "Engineer, Texas", which pauses to ask two questions.
+- Design write-up (architecture, human-in-the-loop, failure modes, what's next): [WRITEUP.md](WRITEUP.md)
 - Design decisions: [docs/DECISIONS.md](docs/DECISIONS.md)
 - Failure modes and the tests behind them: [docs/FAILURES.md](docs/FAILURES.md)
-- One-page write-up: shared separately with the submission
 
 ## Quick start
 
@@ -96,7 +96,7 @@ country Adzuna does not cover), `130` interrupted.
 
 ## How it works
 
-The graph has 14 nodes and two routing decisions the assessment asks for: **request clear?** and
+The graph has 14 nodes and two routing decisions: **request clear?** and
 **enough postings?** It is generated from the compiled graph by `scout graph`; a test keeps this copy in
 step:
 
@@ -298,8 +298,8 @@ brief, not by a graph node, so any saved run gets one and it cannot disagree wit
   converted band uses rates of one fixed day (2026-12-11), so it drifts as rates move.
 - **Free tiers are slow and sometimes unavailable.** Runs saw HTTP 503 and 504 errors, absorbed by the
   fallbacks. A reading quota stops the run until it resets; `scout resume` continues.
-- **Tested live on two markets only:** the free Adzuna test key allows 25 calls. Everything else runs on
-  614 offline tests and recorded data.
+- **Tested live on two markets only:** Adzuna's free tier limits calls. Everything else runs on 638
+  offline tests and recorded data.
 - **Not built:** a deployment (a public page would spend the API keys' quota). The web UI is local only,
   and the Store keeps one user per machine; a deployment would key it by the signed-in user.
 

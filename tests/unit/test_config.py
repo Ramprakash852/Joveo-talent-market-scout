@@ -31,7 +31,7 @@ def test_secrets_are_hidden_in_repr_but_available_for_redaction():
     assert s.secret_values() == ["gsk_abcdef123456"]
 
 
-def test_broaden_attempts_cannot_exceed_the_assessment_limit():
+def test_broaden_attempts_cannot_exceed_two():
     with pytest.raises(ConfigError, match="MAX_BROADEN_ATTEMPTS"):
         load_settings(_env_file=None, max_broaden_attempts=3)
 

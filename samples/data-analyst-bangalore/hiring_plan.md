@@ -33,5 +33,5 @@ _The brief on these skills: directional: only 11 of the 44 relevant postings nam
 
 ## What the hiring outlook means for this plan
 
-- Hard to fill (the brief's configured heuristic, medium confidence; the assessment defines it as scarce talent or high demand; expect long time-to-hire or premium pay, but postings show demand only, not supply). Budget above the median, start sourcing early and plan for a longer time-to-hire. The median disclosed salary is INR 1,450,000 (from 3 employer-disclosed salaries, low confidence).
+- Hard to fill (the brief's configured heuristic, medium confidence; the label stands for scarce talent or high demand; expect long time-to-hire or premium pay, but postings show demand only, not supply). Budget above the median, start sourcing early and plan for a longer time-to-hire. The median disclosed salary is INR 1,450,000 (from 3 employer-disclosed salaries, low confidence).
   _Why: base outlook Competitive; Recent activity is high, which the configured rule reads as more employers competing for the same people (it does not show that hiring is harder): one level harder (Competitive → Hard to fill)_

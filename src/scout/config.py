@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     max_days_old: int = Field(default=30, ge=1, le=90)
     target_postings: int = Field(default=150, ge=10, le=500)
     min_relevant_postings: int = Field(default=30, ge=1)
-    max_broaden_attempts: int = Field(default=2, ge=0, le=2)  # the assessment allows at most two
+    max_broaden_attempts: int = Field(default=2, ge=0, le=2)  # at most two, then the brief says it
     broaden_days_old: int = Field(default=60, ge=1, le=90)
     broaden_max_calls: int = Field(default=2, ge=1, le=4)
     first_search_max_calls: int = Field(default=3, ge=1, le=10)

@@ -211,7 +211,7 @@ class RunPolicy(_Model):
     max_days_old: int = Field(default=30, ge=1, le=90)  # first search window; broadening may widen it
     target_postings: int = Field(default=150, ge=10, le=500)  # how many postings a search tries to collect
     min_relevant_postings: int = Field(default=30, ge=1)
-    max_broaden_attempts: int = Field(default=2, ge=0, le=2)  # the assessment allows at most two
+    max_broaden_attempts: int = Field(default=2, ge=0, le=2)  # at most two, then the brief says it
     broaden_days_old: int = Field(default=60, ge=1, le=90)  # first broadening step: look further back
     broaden_max_calls: int = Field(default=2, ge=1, le=4)  # job-API calls one broadened search may spend
     first_search_max_calls: int = Field(default=3, ge=1, le=10)  # 3 + 2 + 2 = 7 of the 8-call run budget
@@ -662,7 +662,7 @@ class HiringPlan(_Model):
         str  # how far to trust the skill lists, e.g. "directional: only 9 of 45 postings name a skill"
     )
     level: PlanItem
-    outlook: PlanItem  # the label, what it means (the assessment's definition) and what follows for the plan
+    outlook: PlanItem  # the label, what it means (the label's definition) and what follows for the plan
     caveats: list[str]  # the brief's banner and how much evidence the plan rests on
     based_on: str  # "45 evidence postings, brief of 2026-12-14"
 

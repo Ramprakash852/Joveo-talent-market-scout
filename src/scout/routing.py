@@ -24,7 +24,7 @@ def _policy(state: ScoutState) -> RunPolicy:
 
 
 def route_after_assess(state: ScoutState) -> Literal["ask_user", "plan_search", "__end__"]:
-    """Decision 1 from the assessment: is the request clear enough to search?"""
+    """Decision 1: is the request clear enough to search?"""
     if state.get("abort_reason"):
         return END  # e.g. a country Adzuna does not cover: stop with a clear message
     rounds_left = state.get("clarification_rounds", 0) < _policy(state).max_clarification_rounds
@@ -41,7 +41,7 @@ def route_after_plan(state: ScoutState) -> Literal["review_plan", "fetch_posting
 
 
 def should_broaden(state: ScoutState) -> bool:
-    """Decision 2 from the assessment: too few relevant postings, and retries left?"""
+    """Decision 2: too few relevant postings, and retries left?"""
     if state.get("api_fatal"):
         return False  # quota or auth failure: more searches would fail as well
     policy = _policy(state)

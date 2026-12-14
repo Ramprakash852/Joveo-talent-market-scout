@@ -1,6 +1,6 @@
 """A draft hiring plan from a finished brief: the next step after research (D94).
 
-Joveo's own recruiting agent starts each role from a hiring plan that the user approves: a title,
+A recruiting agent typically starts each role from a hiring plan that the user approves: a title,
 a screening bar of must-haves and nice-to-haves, and so on. The brief already holds the market
 evidence such a plan needs. This module rearranges it into that shape: pure Python, no LLM and no
 new figure. Every line restates a figure of the brief (all audited) and names the postings behind
@@ -22,7 +22,7 @@ from scout.report import CITE_UP_TO, md, place_and_country
 
 MAX_MUST_HAVES = 4  # a screening bar works best with three or four must-haves
 MAX_NICE_TO_HAVES = 4
-# The assessment's definitions of each outlook label, and what follows for the plan.
+# What each outlook label stands for, and what follows for the plan.
 OUTLOOK = {
     "Favourable": (
         "plenty of talent relative to demand; standard pay is competitive",
@@ -109,8 +109,8 @@ def hiring_plan(brief: Brief) -> HiringPlan:
     if o.base is not None:
         why = f"base outlook {o.base}; " + ("; ".join(o.adjustments) if o.adjustments else "no adjustment")
     outlook = PlanItem(
-        text=f"{label} (the brief's configured heuristic, {o.confidence} confidence; the assessment defines "
-        f"it as {meaning}, but postings show demand only, not supply). {action}",
+        text=f"{label} (the brief's configured heuristic, {o.confidence} confidence; the label stands for "
+        f"{meaning}, but postings show demand only, not supply). {action}",
         evidence=why,
     )
 
