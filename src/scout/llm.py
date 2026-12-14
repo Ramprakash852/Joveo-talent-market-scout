@@ -1,6 +1,6 @@
 """Chat models per role, with an explicit cross-vendor fallback loop.
 
-Roles (docs/DECISIONS.md D21):
+Roles (docs/decision-log.md D21):
   reason  - intake (read the request): Gemini flash-lite (thinking "medium") -> Groq gpt-oss-120b
   plan    - search planning (a search_jobs tool call): the same two models, as its own role
   extract - per-posting analysis:  Gemini flash-lite (thinking "minimal") -> Groq gpt-oss-20b

@@ -9,7 +9,7 @@ can open; the LLM reads the postings and writes the words.
 **See it first:** [two real sample runs](samples/). One is a clear request that goes straight through;
 the other is "Engineer, Texas", which pauses to ask two questions.
 - Design write-up (architecture, human-in-the-loop, failure modes, what's next): [WRITEUP.md](WRITEUP.md)
-- Design decisions: [docs/DECISIONS.md](docs/DECISIONS.md)
+- Key design decisions: [docs/DECISIONS.md](docs/DECISIONS.md) (all 96: [docs/decision-log.md](docs/decision-log.md))
 - Failure modes and the tests behind them: [docs/FAILURES.md](docs/FAILURES.md)
 
 ## Quick start
@@ -279,8 +279,8 @@ brief, not by a graph node, so any saved run gets one and it cannot disagree wit
 ## Known limitations
 
 - **The outlook sees demand, not supply.** Postings show employers hiring, never how many candidates
-  there are. The thresholds are calibrated on two markets. In a sampled market the employer count is a
-  lower bound.
+  there are. The thresholds were set on one market (Bangalore) and checked on a second (Texas). In a
+  sampled market the employer count is a lower bound.
 - **Snippets only.** Adzuna returns about 500 characters per ad, often the employer's introduction, and
   full ads cannot be fetched without scraping. Skills are therefore thin: in the Bangalore sample, 11 of
   44 relevant postings name one. This is the data, not the extraction: in a replay of 45 relevant postings, every

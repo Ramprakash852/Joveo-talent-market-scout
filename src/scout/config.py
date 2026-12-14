@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     jobs_source: Literal["adzuna", "offline"] = "adzuna"
     offline_dir: Path = REPO_ROOT / ".cache" / "recordings"
 
-    # --- Models per role (free tiers; see docs/DECISIONS.md) ---
+    # --- Models per role (free tiers; see docs/decision-log.md D21) ---
     gemini_fast_model: str = "gemini-3.5-flash-lite"  # assess, plan, broaden, extract
     gemini_brief_model: str = "gemini-3.8-flash"  # the brief's last resort: slow with structured output (D87)
     groq_reason_model: str = "openai/gpt-oss-120b"  # fallback for assess/plan/brief

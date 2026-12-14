@@ -1,8 +1,8 @@
 # Talent Market Scout: design write-up
 
 Talent Market Scout turns a hiring request such as "Data Analyst, Bangalore" into an evidence-backed
-market brief: open jobs, pay, skills and a hiring outlook. Setup is in the [README](README.md); every
-design choice is logged in [docs/DECISIONS.md](docs/DECISIONS.md).
+market brief: open jobs, pay, skills and a hiring outlook. Setup is in the [README](README.md); the key
+design decisions are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Architecture
 
@@ -51,10 +51,11 @@ misused count gets one retry before a template takes over.
 ## Failure modes
 
 - **The hiring outlook is the weakest part.** Postings measure demand, never candidate supply, and
-  the thresholds were calibrated on two markets. A Texas run exposed a sampling flaw: the agent read
-  3 of 26 pages, so 59% of its sample came from the last week, against 44% by Adzuna's own count. Pace
-  now uses Adzuna's count, but in a sampled market the employer count is still a lower bound. The
-  brief shows the rule's steps and calls it a directional heuristic, not a prediction.
+  the thresholds were set on one market and checked on a second. A Texas run exposed a sampling
+  flaw: the agent read 3 of 26 pages, so 59% of its sample came from the last week, against 44% by
+  Adzuna's own count. Pace now uses Adzuna's count, but in a sampled market the employer count is
+  still a lower bound. The brief shows the rule's steps and calls it a directional heuristic, not a
+  prediction.
 - **The prose can confuse two counts**, e.g. "out of 66 listed, 48 are this role" when 48 is out of
   85 read: 2 of 44 sentences in the live evaluation. Python now rejects that pattern, but the check
   tests form, not meaning.
