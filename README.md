@@ -64,10 +64,10 @@ logic of its own:
      was remembered or not specified), and where the run is;
   2. **What you decided**: the questions and answers (or that the request was clear), the search and
      who approved it, and any broadening;
-  3. **What the agent did**: live or offline, the searches, and the postings at each step (fetched,
-     unique, read, the same job, the evidence, how many disclose a salary or name a skill), with each
-     step's log;
-  4. **Quick market metrics**: postings for this job, employers hiring, median pay;
+  3. **What the agent did**: live or offline, the searches, and the postings at each step (Fetched,
+     Unique, Read, Relevant, then the Employers, Salary-covered and Skill-covered among the relevant
+     postings, and Listed as a separate count), with each step's log;
+  4. **Quick market metrics**: relevant postings, employers, median pay;
   5. tabs: the **brief** (summary, hiring outlook, insights grouped by topic, then the recommendations),
      the **run notes**, the **evidence** table (with links to the ads), a **draft hiring plan** and the
      **JSON**, plus downloads;
@@ -75,7 +75,9 @@ logic of its own:
   offline), and live Adzuna only after you tick a confirmation;
 - a run can be reopened by its thread id, even mid-pause.
 
-It runs on `localhost` only, and the keys never reach the browser.
+It runs on `localhost` only, and the keys never reach the browser. It does not reload code while it runs
+(Streamlit's file watcher is off, so a run is served by one version of the code from start to end):
+restart `scout web` after updating, then reopen a run by its thread id.
 
 The run pauses at most twice:
 - **To clarify an ambiguous request.** "Engineer, Texas" gets one question about the role and one about

@@ -368,6 +368,7 @@ def test_web_starts_streamlit_on_localhost_only(use_settings, monkeypatch):
     assert command[1:4] == ["-m", "streamlit", "run"] and command[4].endswith("web.py")
     assert command[command.index("--server.address") + 1] == "localhost"
     assert command[command.index("--server.port") + 1] == "8600"
+    assert command[command.index("--server.fileWatcherType") + 1] == "none"  # no stale classes mid-run
 
 
 def test_web_without_streamlit_says_how_to_install_it(use_settings, monkeypatch):

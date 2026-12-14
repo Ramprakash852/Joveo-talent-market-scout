@@ -68,6 +68,7 @@ configuration, `3` stopped without a brief (e.g. an unsupported country), `130` 
 |---|---|---|
 | Ctrl+C or closed input | Exit 130, and the exact `scout resume` command | `integration/test_cli.py::test_ctrl_c_exits_with_130` |
 | A crash anywhere | Checkpoint after every step; `scout resume` continues | `integration/test_cli.py::test_resume_continues_a_crashed_run` |
+| The code changes while `scout web` is running (an update, an edit) | The page keeps running the code it started with: `scout web` turns Streamlit's file watcher off. With it on, Streamlit re-imported the app's modules while the cached graph kept the old ones, so resuming a run failed in `search_jobs` ("Input should be a valid dictionary or instance of HiringRequest"). Restart `scout web` to use new code; reopen the run by its thread id | `integration/test_cli.py::test_web_starts_streamlit_on_localhost_only` |
 | Unknown thread id | A one-line error | `integration/test_cli.py::test_resume_unknown_thread` |
 | A country Adzuna does not cover | Asks for a covered one, then stops (exit 3) | `integration/test_intake.py::test_unsupported_market_is_asked_then_stops_with_a_clear_reason` |
 | A brief with no evidence, then its hiring plan | The draft plan says no postings were found, lists no must-haves and keeps the brief's banner | `unit/test_hiring_plan.py::test_no_evidence_gives_an_honest_empty_plan`, `…::test_a_plan_is_a_draft_and_carries_the_brief_banner_first` |

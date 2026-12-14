@@ -450,6 +450,11 @@ def web(port: Annotated[int, typer.Option(help="Local port for the page")] = 850
     page = Path(__file__).with_name("web.py")
     command = [sys.executable, "-m", "streamlit", "run", str(page), "--server.address", "localhost"]
     command += ["--server.port", str(port), "--browser.gatherUsageStats", "false"]
+    # No hot reload: when a source file changes, Streamlit re-imports the app's modules but the cached
+    # graph keeps the old ones, so a resumed run's state (rebuilt from the checkpoint with the new
+    # classes) fails the old code's checks. A run spans several reruns: one version of the code
+    # serves it, and a code change needs a restart.
+    command += ["--server.fileWatcherType", "none"]
     raise typer.Exit(subprocess.call(command))
 
 
