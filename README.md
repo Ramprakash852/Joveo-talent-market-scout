@@ -96,9 +96,17 @@ country Adzuna does not cover), `130` interrupted.
 
 ## How it works
 
-The graph has 14 nodes and two routing decisions: **request clear?** and
-**enough postings?** It is generated from the compiled graph by `scout graph`; a test keeps this copy in
-step:
+The graph has 14 nodes and two routing decisions: **request clear?** and **enough postings?**
+Dashed arrows are conditional edges, where the graph decides; solid arrows always run.
+
+<p align="center">
+  <img src="docs/graph.png" alt="The agent graph: intake and the clarifying pause, planning and the plan
+review, fetching with broadening, batched reading, and the brief with its validation retry" width="420">
+</p>
+
+<details>
+<summary>The same graph as Mermaid, generated from the compiled graph by <code>scout graph</code> (a test
+keeps it in step with the code)</summary>
 
 ```mermaid
 ---
@@ -149,6 +157,8 @@ graph TD;
 	classDef first fill-opacity:0
 	classDef last fill:#bfb6fc
 ```
+
+</details>
 
 **One rule throughout: the graph decides when, the LLM reads and judges, Python counts.**
 
