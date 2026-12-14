@@ -30,6 +30,22 @@ log = logging.getLogger(__name__)
 _OLDEST = datetime.min.replace(tzinfo=UTC)
 
 
+def saved_searches(directory: Path) -> list[tuple[str, str, str]]:
+    """(title, place, country code) of every search saved in the recordings, so a person can see
+    what an offline run can replay. Any other search finds only the saved ads that happen to match."""
+    found: set[tuple[str, str, str]] = set()
+    for path in directory.glob("*/*.json") if directory.exists() else []:
+        try:
+            meta = json.loads(path.read_text(encoding="utf-8"))["meta"]
+            params, country = meta["params"], meta["country"]
+            title, where = params.get("title_only") or params.get("what"), params.get("where")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if all(isinstance(v, str) and v.strip() for v in (title, where, country)):
+            found.add((" ".join(title.split()), " ".join(where.split()), country.strip().lower()))
+    return sorted(found, key=lambda s: (s[2], s[0].casefold(), s[1].casefold()))
+
+
 class OfflineSource:
     """Replays recordings from a directory (one JSON file per recorded Adzuna page)."""
 

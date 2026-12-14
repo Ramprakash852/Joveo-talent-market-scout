@@ -491,6 +491,7 @@ class BriefFrame(_Model):
     summary: str  # Python's own summary, with {placeholders} (the template uses it)
     currency_note: str | None = None  # the request asked for another currency: not converted (D85)
     sampled: bool = False  # Adzuna lists more ads than were read: counts are of the sample (D88)
+    offline: bool = False  # replayed saved ads, not Adzuna today: counts are of the saved ads (D91)
 
 
 # What the LLM returns. Descriptions are written for the model (they are part of the schema).

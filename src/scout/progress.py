@@ -73,10 +73,11 @@ def _update(update: dict[str, Any]) -> list[Line]:
     funnel = update.get("funnel")
     if update.get("search_attempts") and funnel is not None:
         distinct = funnel.unique - funnel.reposts
+        reposts = f"{funnel.reposts} repost{'' if funnel.reposts == 1 else 's'}"
         out.append(
             (
                 f"Postings so far: {distinct} distinct ({funnel.fetched} fetched, "
-                f"{funnel.reposts} reposts); {funnel.relevant_prescreen} match the job titles",
+                f"{reposts}); {funnel.relevant_prescreen} match the job titles",
                 "info",
             )
         )
@@ -105,9 +106,8 @@ def _brief(update: dict[str, Any]) -> list[Line]:
             out.append((frame.banner, "warn"))
     if "brief_writer" in update:
         if update.get("brief_writer"):
-            out.append(
-                (f"Draft {update.get('brief_attempts', 1)} written by {update['brief_writer']}", "info")
-            )
+            attempt = update.get("brief_attempts", 1)
+            out.append((f"Draft {attempt} written by {update['brief_writer']}", "info"))
         elif update.get("brief_failure"):
             out.append((update["brief_failure"], "warn"))
     if update.get("brief_valid") is False and update.get("validation_errors"):

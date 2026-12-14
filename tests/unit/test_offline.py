@@ -5,14 +5,20 @@ from __future__ import annotations
 import json
 
 from scout.sources.base import SourceQuery
-from scout.sources.offline import OfflineSource
+from scout.sources.offline import OfflineSource, saved_searches
 from tests.fakes import adzuna_result
 
 
-def record(directory, country, results, fetched_at="2026-12-12T18:00:00+00:00", name="r1"):
+def record(directory, country, results, fetched_at="2026-12-12T18:00:00+00:00", name="r1", params=None):
     path = directory / country / f"{name}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    meta = {"source": "adzuna", "country": country, "page": 1, "params": {}, "fetched_at": fetched_at}
+    meta = {
+        "source": "adzuna",
+        "country": country,
+        "page": 1,
+        "params": params or {},
+        "fetched_at": fetched_at,
+    }
     path.write_text(
         json.dumps({"meta": meta, "payload": {"count": len(results), "results": results}}), encoding="utf-8"
     )
@@ -139,3 +145,19 @@ def test_an_implausible_recording_time_is_skipped(tmp_path, caplog):
     record(tmp_path, "in", [adzuna_result(1)], fetched_at="0001-01-02T00:00:00+00:00")
     assert OfflineSource(tmp_path).search(q()).total_matches == 0
     assert "skipping unreadable recording" in caplog.text
+
+
+def test_saved_searches_list_each_search_once_so_people_know_what_offline_can_replay(tmp_path):
+    for name, country, params in [
+        ("a", "in", {"title_only": "Data Analyst", "where": "Bangalore"}),
+        ("b", "in", {"title_only": "Data  Analyst", "where": "Bangalore", "max_days_old": 60}),  # same search
+        ("c", "us", {"what": "Software Engineer", "where": "Texas"}),
+        ("d", "us", {"what": "Engineer"}),  # no place: nothing a person could repeat
+    ]:
+        record(tmp_path, country, [], name=name, params=params)
+    (tmp_path / "in" / "broken.json").write_text("{", encoding="utf-8")
+    assert saved_searches(tmp_path) == [
+        ("Data Analyst", "Bangalore", "in"),
+        ("Software Engineer", "Texas", "us"),
+    ]
+    assert saved_searches(tmp_path / "missing") == []

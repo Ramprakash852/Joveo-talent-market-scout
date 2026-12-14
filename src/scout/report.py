@@ -54,6 +54,17 @@ _SUPPLY_WORDS = re.compile(
     r"\b(candidates?|applicants?|job ?seekers?|talent (?:pool|supply))\b", re.IGNORECASE
 )
 _FEW_SAY = re.compile(r"\bfew postings\b", re.IGNORECASE)  # the low-confidence hedge (prompt)
+# A claim that the search looked beyond the requested place. Only a widened run may make it: the
+# live check caught "the search widened beyond the place" when only the date window grew (D91).
+_WIDER_PLACE = re.compile(
+    r"\b(?:widen\w*|wider|broaden\w*|expand\w*|beyond)\b[^.]{0,40}?"
+    r"(?:\b(?:place|area|location|region|city|cities|state|country|surrounding|nearby)\b|\{place\})"
+    r"|\b(?:in and around|surrounding areas?|nearby (?:areas?|cities|towns)|neighbou?ring)\b",
+    re.IGNORECASE,
+)
+_ADZUNA = re.compile(r"\badzuna\b", re.IGNORECASE)
+# Facts about what postings state; "in the few postings that say" makes no sense on a count (D91).
+_STATED = {"pay", "skills", "seniority", "work_mode"}
 MAX_INSIGHTS = 6
 MAX_SUMMARY_CHARS = 700
 MAX_INSIGHT_CHARS = 400
@@ -129,7 +140,12 @@ def check_draft(draft: BriefDraft, frame: BriefFrame) -> list[str]:
         used.add(insight.fact)
         where = f"insight {i} ({insight.fact})"
         problems += _text_problems(where, insight.text, general | set(fact.values))
-        if fact.postings == 0 and _FEW_SAY.search(insight.text):
+        if insight.fact not in _STATED and _FEW_SAY.search(insight.text):
+            problems.append(
+                f"{where}: 'in the few postings that say' fits only what postings state (pay, skills, level, "
+                "work mode); for a count write 'directional'"
+            )
+        elif fact.postings == 0 and _FEW_SAY.search(insight.text):
             problems.append(
                 f"{where}: 'in the few postings that say' but no posting says; write that none do"
             )
@@ -140,6 +156,20 @@ def check_draft(draft: BriefDraft, frame: BriefFrame) -> list[str]:
         problems.append("insights: the market was sampled, so include the 'demand' fact (Adzuna's total)")
     if "local" in facts and "local" not in used:
         problems.append("insights: the search widened the place, so include the 'local' fact")
+
+    texts = [("summary", draft.summary), ("outlook_reason", draft.outlook_reason)]
+    texts += [(f"insight {i} ({d.fact})", d.text) for i, d in enumerate(draft.insights, 1)]
+    for where, text in texts:
+        if "local" not in facts and _WIDER_PLACE.search(text):
+            problems.append(
+                f"{where}: says the search looked beyond the place, but it searched {frame.general['place']} "
+                "only (at most the date window grew); do not say it widened the place"
+            )
+        if frame.offline and _ADZUNA.search(text):
+            problems.append(
+                f"{where}: names Adzuna, but this run replayed ads saved earlier (offline); call them "
+                "'the saved ads'"
+            )
 
     if matching_option(draft.job_title, frame.title_options) is None:
         problems.append(f"job_title: {draft.job_title!r} is not one of the options {frame.title_options}")
@@ -268,17 +298,29 @@ def _search_line(i: int, attempt: SearchAttempt) -> str:
     )
 
 
+def place_and_country(request: HiringRequest) -> str:
+    """'Bangalore, India', or just 'India' when the place is the whole country."""
+    place, country = request.location, request.market.name
+    return place if place.casefold().strip() == country.casefold() else f"{place}, {country}"
+
+
+def plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
 def to_markdown(brief: Brief) -> str:
     r = brief.request
     level = "" if r.seniority == "any" else f" · {r.seniority}"
     mode = "" if r.work_mode == "any" else f" · {r.work_mode}"
+    offline = any(a.source.startswith("offline") for a in brief.run_notes.searches)
     out = [
-        f"# Talent market brief: {md(r.role)} in {md(r.location)}, {md(r.market.name)}",
+        f"# Talent market brief: {md(r.role)} in {md(place_and_country(r))}",
         "",
         f"_{brief.generated_at:%Y-%m-%d}{md(level)}{md(mode)} · salaries in {r.market.currency}"
         + (f" (you asked for {md(r.currency)}: not converted)" if r.currency != r.market.currency else "")
         + " · "
-        f"{brief.run_notes.postings_analysed} postings read · words by {md(brief.written_by)}; "
+        + ("offline replay of saved ads · " if offline else "")
+        + f"{brief.run_notes.postings_analysed} postings read · words by {md(brief.written_by)}; "
         "every number computed in Python from the postings_",
         "",
         _credit(r),
@@ -340,7 +382,7 @@ def to_markdown(brief: Brief) -> str:
         "",
         "**Postings**",
         "",
-        f"- {f.fetched} fetched, {f.unique} unique, {f.reposts} reposts left out; "
+        f"- {f.fetched} fetched, {f.unique} unique, {plural(f.reposts, 'repost')} left out; "
         f"{notes.postings_analysed} read by the LLM ({notes.postings_not_read} could not be read); "
         f"{brief.market.same_job} the same job; {brief.market.evidence} at the requested level "
         "(the evidence).",

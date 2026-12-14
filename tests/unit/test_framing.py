@@ -372,3 +372,39 @@ def test_a_widened_run_keeps_adzunas_counts_out_of_the_mixed_area_figures():
     assert (
         frame.outlook.values["recent_pace"] == "44%"
     )  # the outlook is judged on Bangalore: its counts apply
+
+
+# --- Offline replays (D91) ---------------------------------------------------------------------
+def offline(a: SearchAttempt) -> SearchAttempt:
+    return a.model_copy(update={"source": "offline recordings (2026-12-13)"})
+
+
+def test_an_offline_replay_says_so_and_never_calls_the_saved_counts_adzunas():
+    frame = frame_brief(REQUEST, POLICY, stats(), None, [offline(attempt())])
+    assert frame.offline
+    assert frame.banner.startswith(
+        "Offline replay: every figure comes from ads saved during earlier live searches (the newest saved "
+        "on 2026-12-13), not from Adzuna today, so counts describe the saved ads, not the market."
+    )
+    demand = next(f for f in frame.facts if f.id == "demand")
+    assert demand.statement.startswith("{listed} saved ads have {role} in the title in {place}")
+    live = frame_brief(REQUEST, POLICY, stats(), None, [attempt()])
+    assert not live.offline and live.banner is None
+    assert next(f for f in live.facts if f.id == "demand").statement.startswith("Adzuna lists {listed} ads")
+
+
+def test_an_offline_replay_that_finds_nothing_says_it_proves_nothing_about_the_market():
+    frame = frame_brief(REQUEST, POLICY, MarketStats(), None, [offline(attempt(listed=0, relevant=0))])
+    assert frame.banner.startswith("No saved ads match this job after 1 search")
+    assert frame.banner.endswith("so this says nothing about the market: run it live.")
+
+
+def test_an_offline_sample_is_a_sample_of_the_saved_ads():
+    texas = stats(listed_matches=161, recent_matches=70, share_last_7_days=70 / 161)
+    wide = [offline(attempt(where="Texas", scope="region", listed=161, fetched=150, recent=70))]
+    frame = frame_brief(REQUEST, POLICY, texas, None, wide)
+    assert "Sampled: we read 150 of the 161 saved ads for Data Analyst in Texas" in frame.banner
+    assert frame.banner.endswith("the share of recent ads is counted in the saved ads.")
+    recency = next(f for f in frame.facts if f.id == "recency")
+    assert "{listed} saved ads for the last" in recency.statement and "Adzuna" not in recency.statement
+    assert recency.basis == "counts of the saved ads: 70 and 161 ads"

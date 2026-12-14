@@ -347,3 +347,22 @@ def test_no_llm_key_stops_before_the_run_with_a_clear_message(settings, monkeypa
     result = runner.invoke(cli.app, ["run", "Data Analyst, Bangalore", "--yes"])
     assert result.exit_code == 2
     assert "No LLM key configured. Set GEMINI_API_KEY and/or GROQ_API_KEY in .env." in result.output
+
+
+# --- scout web ----------------------------------------------------------------------------------
+def test_web_starts_streamlit_on_localhost_only(use_settings, monkeypatch):
+    calls = []
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setattr(cli.subprocess, "call", lambda command: calls.append(command) or 0)
+    result = runner.invoke(cli.app, ["web", "--port", "8600"])
+    assert result.exit_code == 0
+    command = calls[0]
+    assert command[1:4] == ["-m", "streamlit", "run"] and command[4].endswith("web.py")
+    assert command[command.index("--server.address") + 1] == "localhost"
+    assert command[command.index("--server.port") + 1] == "8600"
+
+
+def test_web_without_streamlit_says_how_to_install_it(use_settings, monkeypatch):
+    monkeypatch.setattr(cli.importlib.util, "find_spec", lambda name: None)
+    result = runner.invoke(cli.app, ["web"])
+    assert result.exit_code == 2 and 'pip install -c constraints.txt -e ".[ui]"' in result.output

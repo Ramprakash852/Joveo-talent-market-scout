@@ -10,6 +10,7 @@ The LLM then chooses which facts matter and words them; it never counts (D71).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Sequence
 
 from scout.analysis.market import PACE_WINDOW_DAYS, RECENT_DAYS
@@ -113,6 +114,12 @@ def _left_out(market: MarketStats, values: dict[str, str]) -> str:
 
 
 # --- Where the evidence comes from ----------------------------------------------------------
+def offline_source(attempts: Sequence[SearchAttempt]) -> str | None:
+    """The recordings an offline run replayed, e.g. "offline recordings (2026-12-13)"; None when
+    the run searched Adzuna live. Offline counts are of the saved ads, never the market's."""
+    return next((a.source for a in attempts if a.source.startswith("offline")), None)
+
+
 def place_widened(attempts: Sequence[SearchAttempt]) -> bool:
     """Did a broadened search look beyond the first search's place (D60)?"""
     return any(place_head(a.where) != place_head(attempts[0].where) for a in attempts[1:])
@@ -263,12 +270,15 @@ def build_facts(
     statement = "Of the {read} postings read, {evidence} are this job, from {employers} employers."
     first = attempts[0] if attempts else None
     listed = first.queries[0].total_matches if first and first.queries else None
+    offline = offline_source(attempts) is not None
     if first is not None and listed is not None:
         values |= {"listed": number(listed), "window": f"{first.max_days_old} days"}
-        statement = (
-            "Adzuna lists {listed} ads with {role} in the title in {place} for the last {window}. "
-            + statement
+        listing = (
+            "{listed} saved ads have {role} in the title"  # offline: not the market's size
+            if offline
+            else "Adzuna lists {listed} ads with {role} in the title"
         )
+        statement = listing + " in {place} for the last {window}. " + statement
     add("demand", "Demand and volume", statement, values, n, market.evidence_ids)
 
     if local is not None:
@@ -317,14 +327,16 @@ def build_facts(
         add(
             "recency",
             "How recent",
-            "{recent_count} of the {listed} ads Adzuna lists for the last {pace_window} were posted in the "
-            "last {recent} ({pace}); steady hiring would give about {steady}.",
+            "{recent_count} of the {listed} "
+            + ("saved ads" if offline else "ads Adzuna lists")
+            + " for the last {pace_window} were posted in the last {recent} ({pace}); steady hiring would "
+            "give about {steady}.",
             values,
             market.listed_matches,
-            [],  # Adzuna's own counts, not postings we read
+            [],  # whole-list counts, not postings we read
             widened=False,
-            source=f"Adzuna's own counts: {number(market.recent_matches or 0)} and "
-            f"{number(market.listed_matches)} ads",
+            source=("counts of the saved ads" if offline else "Adzuna's own counts")
+            + f": {number(market.recent_matches or 0)} and {number(market.listed_matches)} ads",
         )
     elif market.median_age_days is not None:
         values = {"median_age": days(market.median_age_days)}
@@ -525,6 +537,9 @@ def _searches(attempts: Sequence[SearchAttempt]) -> str:
     )
 
 
+_SAVED_ON = re.compile(r"\((\d{4}-\d{2}-\d{2})\)")
+
+
 def banner(
     status: EvidenceStatus,
     market: MarketStats,
@@ -534,11 +549,14 @@ def banner(
     place: str = "",
     search_problem: str | None = None,
 ) -> str | None:
-    """Python's warning at the top of the brief (D61, D79, D82), never left to the LLM: why
-    evidence is missing (the job search failed, no recordings offline), thin evidence, postings
-    the LLM could not read, and a search that looked beyond the requested place."""
+    """Python's warning at the top of the brief (D61, D79, D82, D91), never left to the LLM: why
+    evidence is missing (the job search failed, no recordings offline), an offline replay, thin
+    evidence, postings the LLM could not read, and a search that looked beyond the requested place."""
     searches = f"{len(attempts)} search{'' if len(attempts) == 1 else 'es'} ({_searches(attempts)})"
     no_recordings = any("(none found)" in a.source for a in attempts)
+    offline = offline_source(attempts)
+    saved = _SAVED_ON.search(offline or "")
+    newest = f" (the newest saved on {saved.group(1)})" if saved else ""
     notes = []
     if status == "none":
         if search_problem:
@@ -551,7 +569,18 @@ def banner(
                 "Offline mode has no recorded postings to search, so this brief has no market evidence. "
                 "Run a live search first (JOBS_SOURCE=adzuna)."
             )
+        if offline:
+            return (
+                f"No saved ads match this job after {searches}. Offline mode replays only the ads saved "
+                "during earlier live searches, so this says nothing about the market: run it live."
+            )
         return f"No postings for this job were found after {searches}. This brief has no market evidence."
+    if offline:
+        notes.append(
+            f"Offline replay: every figure comes from ads saved during earlier live searches{newest}, not "
+            "from Adzuna today, so counts describe the saved ads, not the market. Run it live for the "
+            "real market."
+        )
     if search_problem:
         notes.append(
             f"The job search stopped early: {search_problem}. The figures cover only the postings "
@@ -561,11 +590,16 @@ def banner(
     if first is not None and first.total_matches and first.total_matches > first.fetched:
         pages = ", ".join(map(str, first.pages))
         notes.append(
-            f"Sampled: we read {first.fetched} of the {number(first.total_matches)} ads Adzuna lists for "
-            f"{first.title} in {attempts[0].where} (pages {pages} of the newest-first list). Counts such as "
-            "postings and employers are of this sample, not of the whole market"
+            f"Sampled: we read {first.fetched} of the {number(first.total_matches)} "
+            + ("saved ads" if offline else "ads Adzuna lists")
+            + f" for {first.title} in {attempts[0].where} (pages {pages} of the newest-first list). Counts "
+            "such as postings and employers are of this sample, not of the whole market"
             + (
-                "; the share of recent ads is Adzuna's own count."
+                (
+                    "; the share of recent ads is counted in the saved ads."
+                    if offline
+                    else "; the share of recent ads is Adzuna's own count."
+                )
                 if first.recent_matches is not None
                 else "."
             )
@@ -659,6 +693,7 @@ def frame_brief(
         summary=summary_template(status, facts, local is not None),
         currency_note=currency_note(request),
         sampled=sampled,
+        offline=offline_source(attempts) is not None,
     )
 
 

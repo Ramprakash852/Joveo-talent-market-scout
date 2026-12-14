@@ -196,7 +196,9 @@ applicants or talent supply (their options, numbers, scarcity, habits). The one 
 outlook reason when the rule says senior people are scarcer.
 - No judging adjectives a figure does not back (strong, healthy, major, steady, brisk, surging, \
 straightforward): give the figure. Describe pace only by comparing {pace} with {steady}.
-- "In the few postings that say" only when some postings do; when none do, say that none do.
+- "In the few postings that say" only for what postings state (pay, skills, level, work mode) and only \
+when some do; when none do, say that none do. For counts (postings, employers, titles, pace) write \
+"directional".
 - When the request block says the market was sampled, never present counts of postings or employers \
 as the market's: they are of the sample. The market's size is {listed}, the ads Adzuna lists. Include \
 the "demand" fact.
@@ -229,6 +231,14 @@ def brief_messages(
         f"evidence: {frame.evidence_status}" + (f" ({_safe(frame.banner)})" if frame.banner else ""),
         f"salaries: in {request.market.currency}"
         + (f" ({_safe(frame.currency_note)} Never write another currency.)" if frame.currency_note else ""),
+        *(
+            [
+                "data: an offline replay of ads saved during earlier searches, not Adzuna today; never name "
+                "Adzuna, call them 'the saved ads'"
+            ]
+            if frame.offline
+            else []
+        ),  # only offline runs: a live run's prompt (and its cached answers) stays as it was
         "</request>",
         "",
         f"General placeholders: {_values(frame.general)}",

@@ -27,7 +27,8 @@ scout run "Data Analyst, Bangalore"
 ```
 
 `uv` also works: `uv venv && uv pip install -c constraints.txt -e ".[dev]"`. Optionally, `pre-commit
-install` adds a gitleaks hook that blocks commits containing secrets.
+install` adds a gitleaks hook that blocks commits containing secrets. For the local web UI, add the `ui`
+extra: `pip install -c constraints.txt -e ".[dev,ui]"`, then `scout web`.
 
 | Variable | Where to get it (all free) | Needed for |
 |---|---|---|
@@ -38,7 +39,9 @@ install` adds a gitleaks hook that blocks commits containing secrets.
 Real environment variables with the same names override `.env`. Every live Adzuna response is saved
 (tracking tokens removed) to the git-ignored `.cache/recordings/`. `JOBS_SOURCE=offline` then searches
 those recordings instead of the API, so development spends no API calls. The repository ships no Adzuna
-data, so offline mode needs a live run first.
+data, so offline mode needs a live run first. An offline brief says it is a replay of saved ads, in its
+banner and header, and never calls their counts Adzuna's: a role or place never searched live finds only
+the saved ads that happen to match.
 
 ## Using it
 
@@ -47,7 +50,21 @@ scout run "Engineer, Texas"            # a new run; --yes skips the plan review
 scout resume <thread>                  # continue a paused or interrupted run from its checkpoint
 scout evidence <thread> [finding]      # the postings behind a finding (pay, skills, ...); --rejected: left out, and why
 scout graph                            # the agent graph as Mermaid text
+scout web                              # the same agent in a local web page (needs the ui extra)
 ```
+
+**The web UI** (`scout web`, Streamlit) is a front end for the same graph and checkpointer, with no agent
+logic of its own:
+- the clarifying questions appear as a form, with the default pre-selected, and the plan review as
+  editable fields;
+- each step shows as it finishes;
+- the brief comes with tabs for the evidence table (with links to the ads), the run notes and the JSON,
+  plus downloads;
+- the sidebar chooses the data: offline recordings by default (it lists the searches saved for
+  offline), and live Adzuna only after you tick a confirmation;
+- a run can be reopened by its thread id, even mid-pause.
+
+It runs on `localhost` only, and the keys never reach the browser.
 
 The run pauses at most twice:
 - **To clarify an ambiguous request.** "Engineer, Texas" gets one question about the role and one about
@@ -208,14 +225,14 @@ A model that answers badly gets one repair round with its rejected answer.
 - **Free tiers are slow and sometimes unavailable.** Runs saw HTTP 503 and 504 errors, absorbed by the
   fallbacks. A reading quota stops the run until it resets; `scout resume` continues.
 - **Tested live on two markets only:** the free Adzuna test key allows 25 calls. Everything else runs on
-  547 offline tests and recorded data.
-- **Not built:** a web UI, a deployment, and the LangGraph Store for remembering preferences such as
-  currency across runs.
+  572 offline tests and recorded data.
+- **Not built:** a deployment (a public page would spend the API keys' quota), and the LangGraph Store
+  for remembering preferences such as currency across runs. The web UI is local only.
 
 ## Tests and evaluations
 
 ```bash
-pytest          # 547 tests, offline: fake LLMs and job sources, no keys, no network
+pytest          # 572 tests, offline: fake LLMs and job sources, no keys, no network
 ruff check .
 python evals/intake_eval.py   # live, on the real model: the intake pause (~25 free calls)
 python evals/plan_eval.py     # live: the planner's tool calls on 12 requests
@@ -242,7 +259,9 @@ src/scout/
   analysis/                        reposts, market numbers, the brief's facts and outlook rule
   llm.py, prompts.py               model chains with fallbacks, every prompt
   report.py, evidence.py           the brief's checks and rendering; the appendix and the audit
-  cli.py                           scout run / resume / evidence / graph / doctor
+  progress.py                      what each step decided, as lines: shared by the CLI and the web UI
+  cli.py                           scout run / resume / evidence / graph / web / doctor
+  web.py, web_support.py           the local web UI (Streamlit) and its tested form logic
 scripts/   save_sample.py (samples/ from a run), replay_from.py (re-run from a checkpoint)
 evals/     live evaluations;  docs/  decisions, failure modes, evaluation results
 ```

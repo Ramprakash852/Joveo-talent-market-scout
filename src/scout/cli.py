@@ -10,14 +10,17 @@ otherwise crash the output, and "[...]" parts would silently disappear.
 
 from __future__ import annotations
 
+import importlib.util
 import logging
 import math
+import subprocess
 import sys
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from functools import wraps
+from pathlib import Path
 from typing import Annotated, Any
 
 import typer
@@ -422,6 +425,20 @@ def evidence(
     console.print(table)
     if not chosen:
         console.print(Text("No postings behind this finding.", style="yellow"))
+
+
+@app.command()
+def web(port: Annotated[int, typer.Option(help="Local port for the page")] = 8501) -> None:
+    """Open the local web UI in the browser (needs the ui extra: pip install -e ".[ui]")."""
+    if importlib.util.find_spec("streamlit") is None:
+        console.print(
+            Text('The web UI needs Streamlit: pip install -c constraints.txt -e ".[ui]"', style="red")
+        )
+        raise typer.Exit(2)
+    page = Path(__file__).with_name("web.py")
+    command = [sys.executable, "-m", "streamlit", "run", str(page), "--server.address", "localhost"]
+    command += ["--server.port", str(port), "--browser.gatherUsageStats", "false"]
+    raise typer.Exit(subprocess.call(command))
 
 
 @app.command("graph")

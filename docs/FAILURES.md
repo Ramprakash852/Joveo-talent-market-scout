@@ -26,6 +26,7 @@ configuration, `3` stopped without a brief (e.g. an unsupported country), `130` 
 | Crash or Ctrl+C mid-search | Resume replays this run's saved pages instead of paying again | `integration/test_broadening.py::test_a_crash_while_broadening_resumes_without_paying_twice` |
 | Malformed result or recording | Skipped; never fails a page or the run | `unit/test_offline.py::test_malformed_recordings_and_results_are_skipped` |
 | Offline mode with no recordings | Banner says so and how to record | `unit/test_framing.py::test_offline_mode_without_recordings_says_so` |
+| Offline run of a search never saved live (e.g. "Software Engineer, India") | "Offline replay" banner and header; counts are "saved ads", never "ads Adzuna lists"; no match says it proves nothing about the market; the web sidebar lists the saved searches (D91) | `unit/test_framing.py::test_an_offline_replay_says_so_and_never_calls_the_saved_counts_adzunas`, `…::test_an_offline_replay_that_finds_nothing_says_it_proves_nothing_about_the_market`, `unit/test_offline.py::test_saved_searches_list_each_search_once_so_people_know_what_offline_can_replay` |
 
 ## The LLMs
 
@@ -39,6 +40,7 @@ configuration, `3` stopped without a brief (e.g. an unsupported country), `130` 
 | Reading: outage | Stops; resume reads only the unfinished batches | `integration/test_analysis.py::test_an_outage_in_one_batch_resumes_only_that_batch` |
 | Reading: rate limit or daily quota | Stops at once, resumable (user decision, D69) | `integration/test_analysis.py::test_a_quota_stop_midway_resumes_with_only_the_batches_left` |
 | Reading: no valid answer after a repair | That batch is recorded as unread and the run goes on. At 20% or more unread, a banner, and every finding one confidence level lower | `integration/test_analysis.py::test_a_batch_without_a_valid_answer_is_recorded_unread_and_the_run_goes_on`, `unit/test_framing.py::test_many_unread_postings_are_in_the_banner` |
+| Brief: a draft claims the place widened when it did not, names Adzuna offline, or hedges a count with "in the few postings that say" | Rejected like any broken draft: one retry with the reason, then the template (D91) | `unit/test_report.py::test_a_claim_that_the_place_widened_is_rejected_when_it_did_not`, `…::test_an_offline_draft_may_not_name_adzuna_and_its_prompt_says_why` |
 | Brief: a draft breaks Python's checks | One retry with the problems, then Python's template wording | `integration/test_brief.py::test_a_rejected_draft_is_rewritten_once_with_the_problems`, `…::test_a_draft_rejected_twice_falls_back_to_the_template` |
 | Brief: every model down | Template wording; the run notes say why | `integration/test_brief.py::test_every_brief_model_down_still_gives_a_complete_brief_without_retrying` |
 | Instructions planted in posting text | Treated as data (tagged and escaped); Markdown escaped; ignored in the live eval | `unit/test_report.py::test_text_from_postings_and_the_llm_cannot_inject_markup`, [evals/brief.md](evals/brief.md) |

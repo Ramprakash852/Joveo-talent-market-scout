@@ -17,7 +17,7 @@ from scout.models import (
     RunNotes,
 )
 from scout.report import check_draft, compose, fill, md, template_draft, to_markdown
-from tests.unit.test_framing import POLICY, REQUEST, attempt, stats
+from tests.unit.test_framing import POLICY, REQUEST, attempt, offline, stats
 
 FRAME = frame_brief(REQUEST, POLICY, stats(), None, [attempt()])
 NOW = datetime(2026, 12, 13, tzinfo=UTC)
@@ -66,6 +66,10 @@ def test_a_good_draft_passes():
             "insight 1 (demand): unknown placeholders {pay_low}",
         ),
         ({"insights": insight("salary", "Pay is low.")}, "insight 1: unknown fact id 'salary'"),
+        (
+            {"insights": insight("demand", "In the few postings that say, {employers} employers hire.")},
+            "insight 1 (demand): 'in the few postings that say' fits only what postings state",
+        ),
         ({"insights": insight("pay", "Pay is rare.")}, "insight 2: fact 'pay' is already used"),
         ({"insights": draft().insights[:2]}, "insights: 2 given; give 3-6"),
         ({"job_title": "Data Wizard"}, "job_title: 'Data Wizard' is not one of the options"),
@@ -102,8 +106,10 @@ def test_fill_is_a_lookup_not_str_format():
         frame_brief(
             REQUEST.model_copy(update={"seniority": "senior"}), POLICY, stats(top_employers=[]), None, []
         ),
+        frame_brief(REQUEST, POLICY, stats(), None, [offline(attempt(listed=1289, fetched=150, recent=550))]),
+        frame_brief(REQUEST, POLICY, MarketStats(), None, [offline(attempt(listed=0))]),
     ],
-    ids=["sufficient", "thin", "none", "widened", "senior"],
+    ids=["sufficient", "thin", "none", "widened", "senior", "offline-sampled", "offline-none"],
 )
 def test_the_template_draft_passes_the_same_checks(frame):
     assert check_draft(template_draft(frame), frame) == []
@@ -242,3 +248,66 @@ def test_the_currency_note_reaches_the_prompt_and_the_header():
         market=stats(), notes=notes(), generated_at=NOW, postings={}, audit=CLEAN,
     )  # fmt: skip
     assert "salaries in INR (you asked for USD: not converted)" in to_markdown(result)
+
+
+# --- Claims a run cannot make (D91) -------------------------------------------------------------
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "The search widened beyond the place to capture enough data. Pay is rare.",  # the live miss
+        "{evidence} postings in and around {place}. Pay is rare.",
+        "Hiring spreads beyond {place} for this role. Pay is rare.",
+        "We expanded the search to the wider region. Pay is rare.",
+    ],
+)
+def test_a_claim_that_the_place_widened_is_rejected_when_it_did_not(summary):
+    problems = check_draft(draft(summary=summary), FRAME)
+    assert any(
+        p.startswith("summary: says the search looked beyond the place, but it searched Bangalore only")
+        for p in problems
+    ), problems
+
+
+def test_a_longer_date_window_and_other_beyonds_are_fine_and_a_widened_run_may_say_so():
+    ok = "The search went back {window} to find enough postings. Hiring reaches beyond the largest employers."
+    assert check_draft(draft(summary=ok), FRAME) == []
+    local = stats(evidence=20, employers=18, evidence_ids=[f"p{i}" for i in range(20)])
+    wide = frame_brief(REQUEST, POLICY, stats(), local, [attempt(), attempt(where="Karnataka", n=1)])
+    around = "{evidence} postings in and around {place}. Pay is rare."
+    assert not any("looked beyond the place" in p for p in check_draft(draft(summary=around), wide))
+
+
+def test_an_offline_draft_may_not_name_adzuna_and_its_prompt_says_why():
+    from scout.prompts import brief_messages
+
+    frame = frame_brief(REQUEST, POLICY, stats(), None, [offline(attempt())])
+    summary = "Adzuna lists {listed} ads for {role}. Pay is rare."
+    assert any(
+        p.startswith("summary: names Adzuna, but this run replayed ads saved earlier")
+        for p in check_draft(draft(summary=summary), frame)
+    )
+    assert not any("names Adzuna" in p for p in check_draft(draft(summary=summary), FRAME))
+    assert (
+        "data: an offline replay of ads saved during earlier searches"
+        in brief_messages(REQUEST, frame)[1].content
+    )
+    assert "data: an offline" not in brief_messages(REQUEST, FRAME)[1].content  # live prompts unchanged
+
+
+def test_a_whole_country_is_named_once_and_an_offline_header_says_replay():
+    india = REQUEST.model_copy(update={"location": "India"})
+    frame = frame_brief(india, POLICY, stats(), None, [offline(attempt())])
+    run = notes().model_copy(
+        update={"searches": [offline(attempt())], "funnel": Funnel(fetched=10, unique=5, reposts=1)}
+    )
+    result = compose(
+        request=india, frame=frame, draft=template_draft(frame), written_by="template",
+        market=stats(), notes=run, generated_at=NOW, postings={}, audit=CLEAN,
+    )  # fmt: skip
+    text = to_markdown(result)
+    assert text.startswith("# Talent market brief: Data Analyst in India\n")
+    assert "· offline replay of saved ads · 85 postings read ·" in text
+    assert "- 10 fetched, 5 unique, 1 repost left out;" in text
+    live = to_markdown(brief())
+    assert live.startswith("# Talent market brief: Data Analyst in Bangalore, India\n")
+    assert "offline replay" not in live and "4 reposts left out" in live

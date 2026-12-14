@@ -1,0 +1,125 @@
+"""The web UI's plain logic, kept out of the Streamlit page so it can be unit-tested.
+
+Everything here turns form values into exactly what the graph expects on resume, the same values the
+CLI sends: an option number, free text, or "" (= the offered default) per question; an empty dict to
+approve the search plan, or only the fields the user changed.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from scout.config import Settings, load_settings
+from scout.graph import build_graph, open_checkpointer
+from scout.llm import build_llms, enable_llm_cache
+from scout.log import configure_logging
+from scout.models import Brief, SearchPlan
+from scout.sources import make_job_source
+from scout.sources.offline import saved_searches
+from scout.state import ScoutContext
+
+OTHER = "Other (type below)"
+WINDOWS = (30, 60, 90)
+RECURSION_LIMIT = 50  # as the CLI: a routing bug fails fast
+
+
+# --- Dependencies (replaced by fakes in tests) ------------------------------------------------
+def load_base_settings() -> Settings:
+    settings = load_settings()
+    configure_logging(settings.log_level, settings.secret_values())
+    settings.export_tracing_env()
+    if settings.llm_cache:
+        enable_llm_cache(settings)
+    return settings
+
+
+def make_context(settings: Settings, source: str) -> ScoutContext:
+    """The run context for one data source ("offline" or "adzuna"); never checkpointed."""
+    chosen = settings.model_copy(update={"jobs_source": source})
+    return ScoutContext(settings=chosen, llms=build_llms(chosen), job_source=make_job_source(chosen))
+
+
+def open_graph(settings: Settings) -> Any:
+    return build_graph(open_checkpointer(settings.checkpoint_db))
+
+
+def run_config(settings: Settings, thread_id: str) -> dict[str, Any]:
+    return {
+        "configurable": {"thread_id": thread_id},
+        "max_concurrency": settings.max_concurrency,
+        "recursion_limit": RECURSION_LIMIT,
+    }
+
+
+# --- Form values -> resume values -------------------------------------------------------------
+def clarification_answers(
+    questions: Sequence[Mapping[str, Any]], picks: Mapping[str, str], others: Mapping[str, str]
+) -> dict[str, dict[str, str]]:
+    """{"answers": {question id: "2" | free text | ""}}: what `scout run` sends for the same answers.
+    A picked option becomes its number; "Other" sends the typed text ("" if none = the default)."""
+    answers: dict[str, str] = {}
+    for question in questions:
+        qid, options = question["id"], list(question.get("options") or [])
+        pick = picks.get(qid)
+        if pick in options:
+            answers[qid] = str(options.index(pick) + 1)
+        else:
+            answers[qid] = (others.get(qid) or "").strip()
+    return {"answers": answers}
+
+
+def plan_edits(plan: SearchPlan, titles: str, where: str, scope: str, days: int) -> dict[str, Any]:
+    """Only what the user changed ({} approves the plan as it is), as the review pause expects."""
+    edits: dict[str, Any] = {}
+    new_titles = [t.strip() for t in titles.split(",") if t.strip()]
+    if new_titles and new_titles != plan.titles():
+        edits["titles"] = new_titles
+    if where.strip() and where.strip() != plan.where:
+        edits["where"] = where.strip()
+    if scope != plan.scope:
+        edits["scope"] = scope
+    if days != plan.max_days_old and days in WINDOWS:
+        edits["max_days_old"] = days
+    return edits
+
+
+def default_option(question: Mapping[str, Any]) -> int:
+    """The index the radio starts on: the offered default."""
+    options = list(question.get("options") or [])
+    return options.index(question["default"]) if question.get("default") in options else 0
+
+
+# --- The finished brief, for the page -----------------------------------------------------------
+def brief_sections(markdown: str) -> tuple[str, str]:
+    """(the brief itself, its run notes), split at the run notes; the appendix becomes a table."""
+    body, _, rest = markdown.partition("## Run notes")
+    notes = rest.split("## Appendix", 1)[0]
+    return body, ("## Run notes" + notes) if rest else ""
+
+
+def evidence_rows(brief: Brief) -> list[dict[str, Any]]:
+    return [
+        {
+            "Ref": e.ref,
+            "Posted": f"{e.posted:%Y-%m-%d}" if e.posted else "",
+            "Title": e.title + ("" if e.in_evidence else " (another level)"),
+            "Employer": e.employer or "",
+            "Place": e.place or "",
+            "Disclosed pay": e.pay or "",
+            "Insights": ", ".join(map(str, e.insights)),
+            "Link": e.url or "",
+        }
+        for e in brief.evidence
+    ]
+
+
+def saved_search_lines(directory: Path) -> list[str]:
+    """What an offline run can replay, one line per saved search: "Data Analyst · Bangalore (IN)"."""
+    return [f"{title} · {where} ({country.upper()})" for title, where, country in saved_searches(directory)]
+
+
+def no_math(markdown: str) -> str:
+    """Streamlit renders $...$ as LaTeX: a dollar sign in a job title must stay a dollar sign."""
+    return markdown.replace("$", "\\$")
