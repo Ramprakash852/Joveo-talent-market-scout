@@ -9,8 +9,8 @@ checkpoint serializer's allow-list. A model missing from that explicit list is
 BLOCKED when a checkpoint is loaded and comes back as a plain dict (verified):
 a fresh run works, but a resumed run breaks. A test checks the list is complete.
 
-The file grows phase by phase. Phase 4 holds the run inputs, the run policy
-and the posting/funnel types that the routing functions read.
+Sections follow the agent: run inputs and policy, intake, search planning, postings, reading the
+postings, and the brief.
 """
 
 from __future__ import annotations
@@ -281,7 +281,7 @@ class PlanReview(_Model):
 
 
 class Posting(_Model):
-    """One job ad after normalization. Source-neutral: Phase 7 maps Adzuna fields onto it."""
+    """One job ad after normalization. Source-neutral: the Adzuna client maps its fields onto it."""
 
     id: str
     title: str
@@ -344,7 +344,7 @@ class SearchAttempt(_Model):
     relevant_after: int = 0  # the "enough?" count after this attempt, e.g. 12 -> 21 -> 25
 
 
-# --- Reading the postings (Phase 9) ---------------------------------------------------------
+# --- Reading the postings ---------------------------------------------------------------------
 # The LLM answers questions about the TEXT of each posting (PostingReading); Python computes
 # every number from those answers (MarketStats). "The LLM reads and judges; Python counts."
 ReadSeniority = Literal["entry", "mid", "senior", "lead", "unknown"]
@@ -475,7 +475,7 @@ class MarketStats(_Model):
     )  # batches read per model (fallbacks judge differently)
 
 
-# --- The brief (Phase 11) -------------------------------------------------------------------
+# --- The brief -------------------------------------------------------------------------------
 # Python frames the brief (BriefFrame: facts with their numbers, confidence and posting ids;
 # the outlook label; title options). The LLM writes the words around them (BriefDraft), with
 # every number as a {placeholder} Python fills in. The final Brief is the JSON output.
@@ -637,7 +637,7 @@ class Brief(_Model):
     market: MarketStats  # every figure the text uses, with the posting ids behind it
     # Defaults only so briefs saved by an earlier version still load (checkpoints, D19).
     evidence: list[EvidencePosting] = Field(default_factory=list)  # the appendix: postings insights rest on
-    audit: AuditResult | None = None  # None only in briefs saved before Phase 12
+    audit: AuditResult | None = None  # None only in briefs saved before the audit existed
 
 
 class PlanItem(_Model):

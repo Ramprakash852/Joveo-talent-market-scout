@@ -1,7 +1,7 @@
-# Posting reading: a check against labels (Phase 9)
+# Posting reading: a check against labels
 
 **What was checked.** Whether the LLM's `same_job` answer agrees with a labelled set: the 91
-distinct postings of the Phase 7 live run for "Data Analyst, Bangalore" (30 days, 25 km), labelled
+distinct postings of the first live run for "Data Analyst, Bangalore" (30 days, 25 km), labelled
 by one design agent (48 of 91 judged truly Data Analyst jobs). Model: Gemini flash-lite, thinking
 "minimal", batches of 20. The recorded postings are not in the repository (Adzuna's data is not
 redistributed), so this check is described, not committed as a script.

@@ -1,5 +1,5 @@
 """Analysis nodes: the LLM reads each batch of postings (fanned out with Send), then Python
-computes every market number (Phase 9).
+computes every market number.
 
 analyse_batch     One Send task per batch of up to 20 postings: ONE LLM call returns one
                   PostingReading per posting (same job? level, skills, work mode, years). The

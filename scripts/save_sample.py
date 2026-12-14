@@ -1,4 +1,5 @@
-"""Copy a finished run into samples/: its brief (JSON and Markdown) and the questions it asked.
+"""Copy a finished run into samples/: its brief (JSON and Markdown), its draft hiring plan and the
+questions it asked.
 
 Usage: python scripts/save_sample.py <thread> <folder> [transcript.txt]
 Everything comes from the run's checkpoint and runs/<thread>/: nothing is written by hand.
@@ -54,7 +55,7 @@ def main(thread: str, folder: str, transcript: str | None = None) -> int:
         return 1
     target = REPO_ROOT / folder
     target.mkdir(parents=True, exist_ok=True)
-    for name in ("brief.json", "brief.md"):
+    for name in ("brief.json", "brief.md", "hiring_plan.md"):
         shutil.copyfile(settings.runs_dir / thread / name, target / name)
     (target / "questions.md").write_text(questions_md(values), encoding="utf-8")
     if transcript:

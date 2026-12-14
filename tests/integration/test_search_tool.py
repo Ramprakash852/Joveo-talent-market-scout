@@ -1,4 +1,4 @@
-"""Phase 7: the search_jobs tool on its own, then through the real graph."""
+"""The search_jobs tool on its own, then through the real graph."""
 
 from __future__ import annotations
 

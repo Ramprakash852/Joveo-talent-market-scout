@@ -1,4 +1,4 @@
-"""Phase 5: intake and the human-in-the-loop pause, through the real graph and SQLite checkpointer.
+"""Intake and the human-in-the-loop pause, through the real graph and SQLite checkpointer.
 
 Tests A-D are the acceptance tests from the build plan:
   A  clear request         -> no pause

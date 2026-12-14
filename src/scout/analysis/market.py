@@ -1,7 +1,7 @@
-"""The market numbers, computed in Python from the postings and the LLM's readings (Phase 9).
+"""The market numbers, computed in Python from the postings and the LLM's readings.
 
 Pure functions, no LLM and no I/O: every figure in the brief comes from here, with the ids of
-the postings behind it (the evidence trail, Phase 12). The LLM only answered questions about
+the postings behind it (the evidence trail). The LLM only answered questions about
 each posting's text (PostingReading); this module decides what counts and how.
 """
 

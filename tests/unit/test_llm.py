@@ -160,7 +160,7 @@ def test_missing_groq_key_leaves_gemini_only():
     assert len(build_llms(s).reason.models) == 1
 
 
-# --- Phase 10: reading postings at scale ----------------------------------------------------
+# --- Reading postings at scale ---------------------------------------------------------------
 class RateLimitedModel(FailingChatModel):
     def _generate(self, *args, **kwargs):
         self.calls += 1
@@ -173,7 +173,7 @@ def test_a_rate_limit_stops_a_reading_chain_without_trying_the_fallback():
     chain = ModelChain("extract", (limited, fallback), stop_on_rate_limit=True)
     with pytest.raises(LLMQuotaError, match="resume in a minute"):
         chain.invoke_structured(QUESTION, Answer)
-    assert fallback.prompts == []  # the slow fallback is never used for a quota (user decision)
+    assert fallback.prompts == []  # the slow fallback is never used for a quota (D69)
 
 
 def test_other_chains_still_fall_back_on_a_rate_limit():

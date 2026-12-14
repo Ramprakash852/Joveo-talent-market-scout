@@ -1,4 +1,4 @@
-"""Phase 9 through the real graph: the LLM reads each batch, Python computes the market."""
+"""Analysis through the real graph: the LLM reads each batch, Python computes the market."""
 
 from __future__ import annotations
 

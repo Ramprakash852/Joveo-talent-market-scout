@@ -1,4 +1,4 @@
-"""Framing the brief (Phase 11): what the brief may say, decided in Python before the LLM writes.
+"""Framing the brief: what the brief may say, decided in Python before the LLM writes.
 
 Pure functions, no LLM and no I/O. From the market numbers they build:
   facts     each finding, with its values as {placeholders}, the postings behind it, its
@@ -160,7 +160,7 @@ LABELS: tuple[OutlookLabel, ...] = ("Favourable", "Competitive", "Hard to fill")
 FEW_EMPLOYERS = 10  # fewer employers hiring than this: Favourable
 MANY_EMPLOYERS = 75  # this many or more: Hard to fill (calibrated on one market only: Bangalore)
 CONCENTRATED = 0.5  # one employer with half the postings is bulk hiring, not competition
-HOT_PACE = 0.40  # share posted in the last 7 of 30 days (steady demand: about 23%); user decision
+HOT_PACE = 0.40  # share posted in the last 7 of 30 days (steady demand: about 23%)
 PACE_MIN_POSTINGS = 10  # pace from fewer dated postings is noise
 
 
@@ -181,7 +181,10 @@ def hiring_outlook(
     # A sampled market (D88): the employers in our sample are a lower bound, so this step can only
     # under-call the level, never over-call it.
     at_least = (
-        f"at least {employers} employers (in the {sample[0]} of {sample[1]} ads we read)" if sample else None
+        f"at least {number(employers)} employers (in the {number(sample[0])} of {number(sample[1])} ads "
+        "we read)"
+        if sample
+        else None
     )
     steps = [
         f"{at_least or f'{employers} employers'} posted this job in {place} in the {PACE_WINDOW_DAYS} days "
@@ -469,14 +472,14 @@ def build_facts(
             }
             statement = (
                 "{disclosed} of the {evidence} relevant postings disclose a salary, but only {usable} look "
-                "like comparable annual figures (" + _left_out(market, values).lstrip("; ") + "), too few "
-                "for a pay band (the minimum is {min_salaries})."
+                "like comparable annual figures (" + _left_out(market, values).lstrip("; ") + "): too few "
+                "for a pay band, which needs at least {min_salaries} salaries."
             )
         elif market.salary_disclosed:
             values["min_salaries"] = number(policy.min_disclosed_salaries)
             statement = (
-                "Only {disclosed} of the {evidence} relevant postings disclose a salary, too few for a pay "
-                "band (the minimum is {min_salaries})."
+                "Only {disclosed} of the {evidence} relevant postings disclose a salary: too few for a pay "
+                "band, which needs at least {min_salaries} salaries."
             )
         else:
             statement = "None of the {evidence} relevant postings disclose a salary, so there is no pay band."

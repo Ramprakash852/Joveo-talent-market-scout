@@ -1,4 +1,4 @@
-"""The brief's words (Phase 11): check the LLM's draft, fill in Python's numbers, render Markdown.
+"""The brief's words: check the LLM's draft, fill in Python's numbers, render Markdown.
 
 check_draft     every rule the draft must follow; the problems go back to the LLM once (D74)
 template_draft  Python's own wording of the same facts: the brief when the LLM cannot write one
@@ -57,6 +57,7 @@ _SUPPLY_WORDS = re.compile(
     r"\b(candidates?|applicants?|job ?seekers?|talent (?:pool|supply))\b", re.IGNORECASE
 )
 _FEW_SAY = re.compile(r"\bfew postings\b", re.IGNORECASE)  # the low-confidence hedge (prompt)
+_DIRECTIONAL = re.compile(r"\bdirectional(?:ly)?\b", re.IGNORECASE)  # the other hedge
 # Counts of postings the brief read. {listed} (ads with the title, before any was read) is a separate
 # count: in one sentence with one of these it reads as their total ("65 ads, of which 45 are
 # relevant"), and they are not part of it: other searches add postings (D96).
@@ -174,6 +175,8 @@ def check_draft(draft: BriefDraft, frame: BriefFrame) -> list[str]:
             problems.append(
                 f"{where}: 'in the few postings that say' but no posting says; write that none do"
             )
+        if fact.confidence == "high" and (_DIRECTIONAL.search(insight.text) or _FEW_SAY.search(insight.text)):
+            problems.append(f"{where}: a hedge on a high-confidence finding; state it plainly")
         if sentences(insight.text) > 2 or len(insight.text) > MAX_INSIGHT_CHARS:
             problems.append(f"{where}: keep it to one or two short sentences")
 
@@ -339,10 +342,11 @@ def _search_line(i: int, attempt: SearchAttempt) -> str:
             recent = (
                 ""
                 if q.recent_matches is None
-                else f" ({q.recent_matches} in the last 7 days, Adzuna's count)"
+                else f" ({q.recent_matches:,} in the last 7 days, Adzuna's count)"
             )
             parts.append(
-                f"{q.title}: {q.fetched} of {q.total_matches if q.total_matches is not None else '?'}{recent}"
+                f"{q.title}: {q.fetched:,} of "
+                f"{f'{q.total_matches:,}' if q.total_matches is not None else '?'}{recent}"
             )
     return (
         f"Search {i}{' (broadened)' if i > 1 else ''}: {attempt.where} ({attempt.scope}), "
@@ -359,7 +363,7 @@ def place_and_country(request: HiringRequest) -> str:
 
 
 def plural(n: int, word: str) -> str:
-    return f"{n} {word}{'' if n == 1 else 's'}"
+    return f"{n:,} {word}{'' if n == 1 else 's'}"
 
 
 OUTLOOK_DISCLAIMER = (
@@ -385,7 +389,7 @@ def outlook_lines(o: HiringOutlook) -> list[str]:
         else "none, so the base outlook stands."
     )
     return [
-        f"- **Base outlook:** {o.base}. {md(o.base_reason)}.",
+        f"- **Base outlook:** {o.base}. {md(o.base_reason[:1].upper() + o.base_reason[1:])}.",
         f"- **Recent-activity signal:** {md(o.activity)}.",
         f"- **Adjustment{'s' if len(o.adjustments) > 1 else ''}:** {moves}",
         f"- **Final outlook:** {o.label}.",
@@ -441,22 +445,22 @@ def postings_lines(brief: Brief) -> list[str]:
     if f.reposts:
         removed.append(plural(f.reposts, "repost"))
     unique = f"after removing {' and '.join(removed)}" if removed else "no duplicates or reposts"
-    other_levels = f" ({m.same_job} are this job at any level)" if m.same_job != m.evidence else ""
+    other_levels = f" ({m.same_job:,} are this job at any level)" if m.same_job != m.evidence else ""
     band = brief.recommendations.salary_band
     in_band = (
         f"; {band.disclosed} used in the pay band" if band and band.disclosed != m.salary_disclosed else ""
     )
     lines = [
-        f"Fetched: {f.fetched} — postings returned by the searches, before removing duplicates.",
-        f"Unique: {f.unique - f.reposts} — {unique}.",
-        f"Read: {notes.postings_analysed} — unique postings the LLM read "
-        f"({notes.postings_not_read} could not be read).",
-        f"Relevant (the evidence): {m.evidence} — postings read that are this job at the requested level"
+        f"Fetched: {f.fetched:,} — postings returned by the searches, before removing duplicates.",
+        f"Unique: {f.unique - f.reposts:,} — {unique}.",
+        f"Read: {notes.postings_analysed:,} — unique postings the LLM read "
+        f"({notes.postings_not_read:,} could not be read).",
+        f"Relevant (the evidence): {m.evidence:,} — postings read that are this job at the requested level"
         f"{other_levels}; every figure in the brief is about them.",
-        f"Employers: {m.employers} — distinct employers among the relevant postings.",
-        f"Salary-covered: {m.salary_disclosed} — relevant postings with an employer-disclosed salary"
+        f"Employers: {m.employers:,} — distinct employers among the relevant postings.",
+        f"Salary-covered: {m.salary_disclosed:,} — relevant postings with an employer-disclosed salary"
         f"{in_band}.",
-        f"Skill-covered: {m.skills_named_in} — relevant postings that name a skill in the part of each ad "
+        f"Skill-covered: {m.skills_named_in:,} — relevant postings that name a skill in the part of each ad "
         "Adzuna shows (up to 500 characters).",
     ]
     first = brief.run_notes.searches[0] if brief.run_notes.searches else None
@@ -464,8 +468,9 @@ def postings_lines(brief: Brief) -> list[str]:
         q = first.queries[0]
         ads = "saved ads" if offline_source(brief.run_notes.searches) else "ads Adzuna lists"
         lines.append(
-            f"Listed (a separate count): {q.total_matches} — {ads} with {q.title} in the title for the first "
-            f"search's {first.max_days_old} days, counted before duplicates were removed or any ad was read."
+            f"Listed (a separate count): {q.total_matches:,} — {ads} with {q.title} in the title for the "
+            f"first search's {first.max_days_old} days, counted before duplicates were removed or any ad was "
+            "read."
         )
     return lines
 

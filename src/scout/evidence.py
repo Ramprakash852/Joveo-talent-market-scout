@@ -1,4 +1,4 @@
-"""The evidence trail (Phase 12): which postings each insight rests on, and an audit that proves it.
+"""The evidence trail: which postings each insight rests on, and an audit that proves it.
 
 appendix   the postings behind the brief, numbered E1..En (newest first), with the insights that
            cite each one. Title, employer, place, date, disclosed pay and a link only: no ad text.

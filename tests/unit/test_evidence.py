@@ -1,4 +1,4 @@
-"""Phase 12: the evidence trail. The appendix, the citations and an audit that recomputes every figure."""
+"""The evidence trail. The appendix, the citations and an audit that recomputes every figure."""
 
 from __future__ import annotations
 

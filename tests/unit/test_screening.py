@@ -1,4 +1,4 @@
-"""Phase 8 screening: reposts, the "enough postings?" title check, and the region of a search.
+"""Screening: reposts, the "enough postings?" title check, and the region of a search.
 
 Fixtures are written by hand to copy the measured cases (no recorded Adzuna data in the repo).
 """

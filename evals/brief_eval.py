@@ -1,4 +1,4 @@
-"""Live evaluation of the brief writer (Phase 12) on the real brief model.
+"""Live evaluation of the brief writer on the real brief model.
 
 Six framed markets, built from the live Bangalore run's numbers (D64-D67) and variants of it:
 thin evidence, no disclosed salaries, a widened place, a senior hire in a hot market (Hard to

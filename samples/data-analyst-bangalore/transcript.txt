@@ -1,4 +1,4 @@
-┌─ New run · thread a618b363c715 ─┐
+┌─ New run · thread b36686fce5d7 ─┐
 │ Data Analyst, Bangalore         │
 └─────────────────────────────────┘
   ✓ assess_request
@@ -12,87 +12,118 @@
 postings
   ✓ fetch_postings
   ✓ collect_postings
-    Searched Adzuna API (live), Bangalore (city), last 30 days: 91 postings not seen before
-      Data Analyst: 62 of 62 matches (pages [1, 2])
-      Reporting Analyst: 34 of 34 matches (pages [1])
+    Searched Adzuna API (live), Bangalore (city), last 30 days: 89 postings not seen before
+      Data Analyst: 61 of 61 matches (pages [1, 2])
+      Reporting Analyst: 33 of 33 matches (pages [1])
       MIS Analyst: call limit for this search reached
-    Postings so far: 86 distinct (96 fetched, 5 reposts); 83 match the job titles
-  ✓ analyse_batch
-    Read batch 1 of 5: 20 postings, 13 the same job (gemini-3.5-flash-lite)
+    Postings so far: 84 distinct (94 fetched, 5 reposts); 81 match the job titles
   ✓ analyse_batch
     Read batch 2 of 5: 20 postings, 9 the same job (gemini-3.5-flash-lite)
   ✓ analyse_batch
-    Read batch 4 of 5: 20 postings, 12 the same job (gemini-3.5-flash-lite)
+    Read batch 3 of 5: 20 postings, 7 the same job (gemini-3.5-flash-lite)
   ✓ analyse_batch
-    Read batch 3 of 5: 20 postings, 6 the same job (gemini-3.5-flash-lite)
+    Read batch 4 of 5: 20 postings, 14 the same job (gemini-3.5-flash-lite)
   ✓ analyse_batch
-    Read batch 5 of 5: 6 postings, 4 the same job (gemini-3.5-flash-lite)
+    Read batch 5 of 5: 4 postings, 2 the same job (gemini-3.5-flash-lite)
+  ✓ analyse_batch
+    Read batch 1 of 5: 20 postings, 12 the same job (gemini-3.5-flash-lite)
   ✓ aggregate_market
-    Read 86 of 86 postings: 44 the same job, 44 at the requested level
-    Skills named in 9 of 44: SQL (4), Data Analysis (2), Power BI (2), Python (2), Automation (1), Business 
-Analysis (1)
-    Salary from 5 employer-disclosed figures: 600,000 - 1,950,000 INR (min-max), median 1,450,000, confidence
+    Read 84 of 84 postings: 44 the same job, 44 at the requested level
+    Skills named in 11 of 44: Data Analytics (4), SQL (4), AI (2), Application Development (2), Business 
+Intelligence (2), Intelligent Automation (2)
+    Salary from 3 employer-disclosed figures: 600,000 - 1,600,000 INR (min-max), median 1,450,000, confidence
 low
   ✓ frame_brief
-    Outlook: Competitive (medium confidence) · evidence sufficient · 7 facts for the LLM to choose from
+    Outlook: Hard to fill (medium confidence) · evidence sufficient · 7 facts for the LLM to choose from
   ✓ write_brief
     Draft 1 written by gemini-3.5-flash-lite
   ✓ validate_brief
-    Draft rejected: outlook_reason: unknown placeholders {pace}; allowed here: ['country', 'employers_30d', 
-'outlook', 'pace_window', 'place', 'recent', 'recent_pace', 'role', 'steady']
+    Draft rejected: insight 3 (recency): a hedge on a high-confidence finding; state it plainly; insight 4 
+(titles): unknown placeholders {evidence}; allowed here: ['common_titles', 'country', 'outlook', 'place', 
+'role']; insight 1 (demand): {listed} and {employers} in one sentence read as if one were part of the other; 
+{listed} is a separate count: give it a sentence of its own
   ✓ write_brief
     Draft 2 written by gemini-3.5-flash-lite
   ✓ validate_brief
   ✓ render_brief
     Brief ready (words: llm)
+  ✓ remember_preferences
+    Remembered for your next runs: country India (scout prefs to see or forget)
 
                             Talent market brief: Data Analyst in Bangalore, India                            
 
-2026-12-13 · salaries in INR · 86 postings read · words by gemini-3.5-flash-lite; every number computed in   
+2026-12-14 · salaries in INR · 84 postings read · words by gemini-3.5-flash-lite; every number computed in   
 Python from the postings                                                                                     
 
 Jobs by Adzuna: every posting comes from the Adzuna API.                                                     
 
 Summary                                                                                                      
 
-Adzuna lists 62 ads with Data Analyst in the title in Bangalore for the last 30 days. Out of 86 postings     
-read, 44 are this job from 39 employers in a Competitive market.                                             
+The market for Data Analyst in Bangalore, India is Hard to fill, sized by 44 relevant postings from 39       
+employers. Pay is visible in 3 and skills are named in 11 of the 44 relevant postings.                       
 
-Hiring outlook: Competitive                                                                                  
+Hiring outlook: Hard to fill                                                                                 
 
-The Competitive label fits because 39 employers posted this job in Bangalore in the 30 days before the newest
-posting, with 36% in the last 7 days compared to about 23% for steady hiring.                                
+ • Base outlook: Competitive. 39 employers posted this job in Bangalore in the 30 days before the newest     
+   posting; the configured ranges are under 10 Favourable, 10-74 Competitive and 75 or more Hard to fill.    
+ • Recent-activity signal: High: 41% of the relevant postings from the last 30 days appeared in the last 7   
+   days; the configured high-activity threshold is 40% (steady hiring would give about 23%).                 
+ • Adjustment: Recent activity is high, which the configured rule reads as more employers competing for the  
+   same people (it does not show that hiring is harder): one level harder (Competitive → Hard to fill).      
+ • Final outlook: Hard to fill.                                                                              
+ • Confidence: medium, based on 44 relevant postings from 39 employers; never above medium, because postings 
+   show demand, not how many candidates there are.                                                           
 
-Confidence: medium. How the rule chose it:                                                                   
-
- • 39 employers posted this job in Bangalore in the 30 days before the newest posting: Competitive (under 10 
-   Favourable, 10-74 Competitive, 75 or more Hard to fill)                                                   
- • pace: 36% in the last 7 days (steady hiring gives about 23%), under 40%: no change                        
+This is a directional MVP heuristic based on configured thresholds, not a validated labor-market prediction  
+model.                                                                                                       
 
 Insights                                                                                                     
 
- 1 Adzuna lists 62 ads with Data Analyst in the title in Bangalore for the last 30 days. Of the 86 postings  
-   read, 44 are this job, from 39 employers.                                                                 
-   Demand and volume · high confidence · 44 postings · evidence: all 44 evidence postings (E1-E44)           
- 2 In the few postings that say, 11% of the postings disclose pay, running from INR 600,000 to INR 1,950,000 
-   a year with a median of INR 1,450,000.                                                                    
-   Pay · low confidence · 5 postings; covers 5 of 44 (partial) · evidence: E8, E14, E24, E40, E43            
- 3 In the few postings that say, 9 of the 44 postings name skills, and the most requested are SQL (4         
-   postings, 3 employers), Data Analysis (2), Power BI (2 postings, 1 employer), Python (2), Automation (1). 
-   Skills · low confidence · 9 postings; covers 9 of 44 (partial) · evidence: E5, E9, E14, E28, E32, E43     
- 4 The median posting is 10 days old, and 36% of the postings from the last 30 days appeared in the last 7   
-   days, while steady hiring would give about 23%.                                                           
-   How recent · high confidence · 44 postings · evidence: all 44 evidence postings (E1-E44)                  
+Demand & volume                                                                                              
+
+ • 1. Adzuna lists 61 ads with Data Analyst in the title in Bangalore for the last 30 days. Of the 84        
+   postings read, 44 are relevant and come from 39 employers.                                                
+   Demand and volume · high confidence · 44 relevant postings · evidence: all 44 evidence postings (E1-E44)  
+ • 2. The median posting is 9 days old, with 41% of the postings from the last 30 days appearing in the last 
+   7 days compared to a steady 23% baseline.                                                                 
+   How recent · high confidence · 44 relevant postings · evidence: all 44 evidence postings (E1-E44)         
+ • 3. The most common titles in use for this Data Analyst role in Bangalore are Data Analyst (13), Senior    
+   Data Analyst (9), AI Data Analyst (1).                                                                    
+   Job titles in use · high confidence · 44 relevant postings · evidence: 23 postings, marked 3 in the       
+   appendix                                                                                                  
+
+Compensation                                                                                                 
+
+▌ Thin salary evidence (3 salary-covered postings of the 44 relevant (partial)): read the pay figures as   
+▌ directional, not as the market rate.                                                                     
+
+ • 4. In the few postings that say, pay runs from INR 600,000 to INR 1,600,000 a year with a median of INR   
+   1,450,000, covering 7% of the 44 relevant postings.                                                       
+   Pay · low confidence · 3 salary-covered postings of the 44 relevant (partial) · evidence: E9, E26, E43    
+
+Skills                                                                                                       
+
+ • 5. In the few postings that say, 11 of the 44 relevant postings name skills, with the most requested being
+   Data Analytics (4 postings, 3 employers; a broad area), SQL (4 postings, 3 employers), AI (2 postings, 1  
+   employer; a broad area), Application Development (2 postings, 1 employer; a broad area), Business         
+   Intelligence (2 postings, 1 employer; a broad area).                                                      
+   Skills · low confidence · 11 skill-covered postings of the 44 relevant (partial) · evidence: E6, E11, E22,
+   E23, E30, E33                                                                                             
 
 Recommendations                                                                                              
 
- • Job title: Data Analyst                                                                                   
- • Salary band: INR 600,000 to INR 1,950,000 a year (full range of 5 employer-disclosed salaries; median INR 
-   1,450,000). Confidence: low (5 postings; covers 5 of 44 (partial)).                                       
- • Lead the job description with: SQL, Data Analysis, Python (directional: only 9 of 44 postings name a      
-   skill; left out, named by one employer only: Power BI)                                                    
+Suggestions drawn from the figures above, for you to judge: not market facts.                                
+
+ • Suggested job title: Data Analyst                                                                         
+ • Suggested salary band: INR 600,000 to INR 1,600,000 a year (full range of 3 employer-disclosed salaries;  
+   median INR 1,450,000). Confidence: low (3 salary-covered postings of the 44 relevant (partial)).          
+ • Top skills to prioritise: SQL; broader areas: Data Analytics (directional: only 11 of the 44 relevant     
+   postings name a skill; left out, named by one employer only: AI, Application Development, Business        
+   Intelligence, Intelligent Automation, Power BI)                                                           
 
 Run notes                                                                                                    
+
+Data: Live: the Adzuna API, searched on 2026-12-14.                                                          
 
 Questions asked                                                                                              
 
@@ -100,14 +131,27 @@ Questions asked
 
 Searches                                                                                                     
 
- • Search 1: Bangalore (city), last 30 days, Adzuna API (live). Data Analyst: 62 of 62; Reporting Analyst: 34
-   of 34; MIS Analyst: skipped (call limit for this search reached). 91 new postings; 83 matching the titles 
+ • Search 1: Bangalore (city), last 30 days, Adzuna API (live). Data Analyst: 61 of 61; Reporting Analyst: 33
+   of 33; MIS Analyst: skipped (call limit for this search reached). 89 new postings; 81 matching the titles 
    so far.                                                                                                   
+
+Search expansions                                                                                            
+
+ • None: the search was not broadened.                                                                       
 
 Postings                                                                                                     
 
- • 96 fetched, 91 unique, 5 reposts left out; 86 read by the LLM (0 could not be read); 44 the same job; 44  
-   at the requested level (the evidence).                                                                    
+ • Fetched: 94 — postings returned by the searches, before removing duplicates.                              
+ • Unique: 84 — after removing 5 duplicates (the same ad found by more than one search) and 5 reposts.       
+ • Read: 84 — unique postings the LLM read (0 could not be read).                                            
+ • Relevant (the evidence): 44 — postings read that are this job at the requested level; every figure in the 
+   brief is about them.                                                                                      
+ • Employers: 39 — distinct employers among the relevant postings.                                           
+ • Salary-covered: 3 — relevant postings with an employer-disclosed salary.                                  
+ • Skill-covered: 11 — relevant postings that name a skill in the part of each ad Adzuna shows (up to 500    
+   characters).                                                                                              
+ • Listed (a separate count): 61 — ads Adzuna lists with Data Analyst in the title for the first search's 30 
+   days, counted before duplicates were removed or any ad was read.                                          
 
 Assumptions                                                                                                  
 
@@ -116,7 +160,7 @@ Assumptions
  • Currency: INR, the local currency of India                                                                
  • Bangalore means Bengaluru, Karnataka, India                                                               
 
-Notes                                                                                                        
+Limitations and notes                                                                                        
 
  • Words by gemini-3.5-flash-lite; every number, confidence and the outlook label are Python's.              
  • Confidence: high from 30 postings, medium from 10, low below; one level lower when a finding covers under 
@@ -124,7 +168,7 @@ Notes
    medium: postings show demand, not how many candidates there are.                                          
  • Ages count back from the newest posting found (2026-12-13).                                               
 
-Audit: 117 figures recomputed from the postings behind them: all match.                                      
+Audit: 121 figures recomputed from the postings behind them: all match.                                      
 
 Appendix: the postings behind this brief                                                                     
 
@@ -134,116 +178,118 @@ and a link are shown here. Insights: the numbered insights that rest on each pos
                                                                                                              
  Ref  Posted      Title              Employer          Place              Disclosed pay     Insights    Link 
  ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 
- E1   2026-12-13  Data Analyst       Target            Bangalore,                           1, 4        ad   
+ E1   2026-12-13  Data Analyst       Target            Bangalore,                           1, 2, 3     ad   
                                                        Karnataka                                             
- E2   2026-12-13  Data Analyst       Cisco             Bangalore,                           1, 4        ad   
+ E2   2026-12-13  Data Analyst       Cisco             Bangalore,                           1, 2, 3     ad   
                                                        Karnataka                                             
- E3   2026-12-12  Senior             Future Standard   Bangalore,                           1, 4        ad   
+ E3   2026-12-13  Analyst Planview   Magna             Bangalore,                           1, 2        ad   
+                  Platform Data &    International,    Karnataka                                             
+                  Reporting          Inc                                                                     
+ E4   2026-12-12  Senior             Future Standard   Bangalore,                           1, 2        ad   
                   Analyst/Associate                    Karnataka                                             
                   - Data Analyst                                                                             
- E4   2026-12-12  Clinical Data      Labcorp           Bangalore,                           1, 4        ad   
+ E5   2026-12-12  Clinical Data      Labcorp           Bangalore,                           1, 2        ad   
                   Analyst II                           Karnataka                                             
- E5   2026-12-12  Data Analyst       Kyndryl           Bangalore,                           1, 3, 4     ad   
+ E6   2026-12-12  Data Analyst       Kyndryl           Bangalore,                           1, 2, 3, 5  ad   
                                                        Karnataka                                             
- E6   2026-12-12  Data Analyst       Insight Global    Bangalore,                           1, 4        ad   
+ E7   2026-12-12  Data Analyst       Insight Global    Bangalore,                           1, 2, 3     ad   
                                                        Karnataka                                             
- E7   2026-12-11  Analyst, Data      BlackRock         Bangalore,                           1, 4        ad   
+ E8   2026-12-11  Analyst, Data      BlackRock         Bangalore,                           1, 2        ad   
                   Management                           Karnataka                                             
- E8   2026-12-10  Senior Data        Scripbox          Richmond Town,     INR 1,100,000 -   1, 2, 4     ad   
+ E9   2026-12-10  Senior Data        Scripbox          Richmond Town,     INR 1,100,000 -   1, 2, 3, 4  ad   
                   Analyst                              Bangalore          INR 1,800,000                      
- E9   2026-12-10  Senior Data        Smiths Detection  Bangalore,                           1, 3, 4     ad   
+ E10  2026-12-10  Lead, Digital      Schneider         Bangalore,                           1, 2        ad   
+                  Governance and IT  Electric          Karnataka                                             
+                  Data Analyst                                                                               
+ E11  2026-12-10  Senior Data        Smiths Detection  Bangalore,                           1, 2, 3, 5  ad   
                   Analyst                              Karnataka                                             
- E10  2026-12-09  Data Analyst II    MiQ               Bangalore,                           1, 4        ad   
+ E12  2026-12-09  Salesforce Data &  Cushman &         Bangalore,                           1, 2        ad   
+                  Reporting Analyst  Wakefield         Karnataka                                             
+ E13  2026-12-09  Data Analyst II    MiQ               Bangalore,                           1, 2        ad   
                                                        Karnataka                                             
- E11  2026-12-09  Data Analyst       Danaher           Bangalore,                           1, 4        ad   
+ E14  2026-12-09  Data Analyst       Danaher           Bangalore,                           1, 2, 3     ad   
                                      Corporation       Karnataka                                             
- E12  2026-12-08  Senior Data        7-Eleven Global   Bangalore,                           1, 4        ad   
+ E15  2026-12-08  Senior Data        7-Eleven Global   Bangalore,                           1, 2, 3     ad   
                   Analyst            Solution Center   Karnataka                                             
                                      – India                                                                 
- E13  2026-12-08  ANALYST DATA &     TE Connectivity   Bangalore,                           1, 4        ad   
+ E16  2026-12-08  ANALYST DATA &     TE Connectivity   Bangalore,                           1, 2        ad   
                   INSIGHTS                             Karnataka                                             
- E14  2026-12-08  Data Operation     Acme Services     Richmond Town,     INR 1,900,000 -   1, 2, 3, 4  ad   
-                  Analyst            Private Limited   Bangalore          INR 2,000,000                      
- E15  2026-12-07  Data               Sattva            Bangalore,                           1, 4        ad   
+ E17  2026-12-07  Data               Sattva            Bangalore,                           1, 2        ad   
                   Analyst-IDI-CSR    Consulting        Karnataka                                             
                   COE                                                                                        
- E16  2026-12-07  Senior Data        Euromonitor       Bangalore,                           1, 4        ad   
+ E18  2026-12-07  Senior Data        Euromonitor       Bangalore,                           1, 2        ad   
                   Analyst,                             Karnataka                                             
                   Ingredients (6                                                                             
                   Months Fixed                                                                               
                   Contract)                                                                                  
- E17  2026-12-05  Data Analyst-      Paytm             Bangalore,                           1, 4        ad   
+ E19  2026-12-05  Data Analyst-      Paytm             Bangalore,                           1, 2        ad   
                   Finance                              Karnataka                                             
- E18  2026-12-05  Senior Data        Epsilon           Ramakrishna Hegde                    1, 4        ad   
+ E20  2026-12-05  Senior Data        Epsilon           Ramakrishna Hegde                    1, 2, 3     ad   
                   Analyst                              Nagar, Bangalore                                      
- E19  2026-12-04  Data Analyst       India’s first     Bangalore,                           1, 4        ad   
+ E21  2026-12-04  Data Analyst       India’s first     Bangalore,                           1, 2, 3     ad   
                                      online school     Karnataka                                             
- E20  2026-12-04  BI/Data Analyst -  Eurofins GSC IT   Bangalore,                           1, 4        ad   
+ E22  2026-12-04  BI/Data Analyst -  Eurofins GSC IT   Bangalore,                           1, 2, 5     ad   
                   Power Platform     DC                Karnataka                                             
- E21  2026-12-04  Senior Data        Eurofins GSC IT   Bangalore,                           1, 4        ad   
+ E23  2026-12-04  Senior Data        Eurofins GSC IT   Bangalore,                           1, 2, 3, 5  ad   
                   Analyst            DC                Karnataka                                             
- E22  2026-12-03  Senior Data        Target            Bangalore,                           1, 4        ad   
+ E24  2026-12-03  Senior Data        Target            Bangalore,                           1, 2, 3     ad   
                   Analyst                              Karnataka                                             
- E23  2026-12-03  Data Analyst       ascendion         Bangalore,                           1, 4        ad   
+ E25  2026-12-03  Data Analyst       ascendion         Bangalore,                           1, 2, 3     ad   
                                                        Karnataka                                             
- E24  2026-12-03  Sr. Data Analyst   Time Hack         Bangalore,         INR 1,200,000 -   1, 2, 4     ad   
+ E26  2026-12-03  Sr. Data Analyst   Time Hack         Bangalore,         INR 1,200,000 -   1, 2, 3, 4  ad   
                                      Consulting        Karnataka          INR 2,000,000                      
- E25  2026-12-02  Data               JPMorganChase     Bangalore,                           1, 4        ad   
+ E27  2026-12-02  Data               JPMorganChase     Bangalore,                           1, 2        ad   
                   Visualization -                      Karnataka                                             
                   Analyst                                                                                    
- E26  2026-12-02  (Senior) Data      Euromonitor       Bangalore,                           1, 4        ad   
+ E28  2026-12-02  (Senior) Data      Euromonitor       Bangalore,                           1, 2, 3     ad   
                   Analyst                              Karnataka                                             
- E27  2026-12-01  Product            State Street      Bangalore,                           1, 4        ad   
+ E29  2026-12-01  Product            State Street      Bangalore,                           1, 2        ad   
                   Development Data                     Karnataka                                             
                   Analyst and                                                                                
                   Client Reporting                                                                           
                   Specialist,                                                                                
                   Assistant Vice                                                                             
                   President                                                                                  
- E28  2026-12-01  Data Analyst       Smiths Detection  Bangalore,                           1, 3, 4     ad   
+ E30  2026-12-01  Data Analyst       Smiths Detection  Bangalore,                           1, 2, 3, 5  ad   
                                                        Karnataka                                             
- E29  2026-11-30  DATA ANALYST L3    Wipro             Bangalore,                           1, 4        ad   
+ E31  2026-11-30  DATA ANALYST L3    Wipro             Bangalore,                           1, 2        ad   
                                                        Karnataka                                             
- E30  2026-11-29  Data Analyst       IBM               Bangalore,                           1, 4        ad   
+ E32  2026-11-29  Data Analyst       IBM               Bangalore,                           1, 2, 3     ad   
                                                        Karnataka                                             
- E31  2026-11-26  Data Analyst       Zimmer Biomet     Bangalore,                           1, 4        ad   
+ E33  2026-11-26  Lead Data          Brillio           Bangalore,                           1, 2, 5     ad   
+                  Management                           Karnataka                                             
+                  Analyst(UR                                                                                 
+                  Regulatory                                                                                 
+                  Reporting) -                                                                               
+                  R01571480                                                                                  
+ E34  2026-11-26  Data Analyst       Zimmer Biomet     Bangalore,                           1, 2, 3     ad   
                                                        Karnataka                                             
- E32  2026-11-22  Blockchain         Lukka             Bangalore,                           1, 3, 4     ad   
+ E35  2026-11-22  Blockchain         Lukka             Bangalore,                           1, 2        ad   
                   Reference Data                       Karnataka                                             
                   Analyst                                                                                    
- E33  2026-11-20  AI Data Analyst    Rockwell          Bangalore,                           1, 4        ad   
+ E36  2026-11-20  AI Data Analyst    Rockwell          Bangalore,                           1, 2, 3     ad   
                                      Automation        Karnataka                                             
- E34  2026-11-20  Data Analyst and   3M                Bangalore,                           1, 4        ad   
+ E37  2026-11-20  Data Analyst and   3M                Bangalore,                           1, 2        ad   
                   Auditor Support -                    Karnataka                                             
                   Environment                                                                                
                   Health and Safety                                                                          
- E35  2026-11-20  Data Analyst       Aditi Tech        Bangalore,                           1, 4        ad   
+ E38  2026-11-20  Data Analyst       Aditi Tech        Bangalore,                           1, 2, 3     ad   
                                      Consulting        Karnataka                                             
                                      Private Limited                                                         
- E36  2026-11-20  Data Analyst       Gururo            Bangalore,                           1, 4        ad   
+ E39  2026-11-20  Data Analyst       Gururo            Bangalore,                           1, 2, 3     ad   
                                                        Karnataka                                             
- E37  2026-11-18  Data Science       eBay              Bangalore,                           1, 4        ad   
+ E40  2026-11-18  Data Science       eBay              Bangalore,                           1, 2        ad   
                   Analyst                              Karnataka                                             
- E38  2026-11-18  Senior Data        Noora Health      Indiranagar,                         1, 4        ad   
+ E41  2026-11-18  Senior Data        Noora Health      Indiranagar,                         1, 2, 3     ad   
                   Analyst                              Bangalore                                             
- E39  2026-11-18  Data Analyst       Eurofins GSC IT   Bangalore,                           1, 4        ad   
+ E42  2026-11-18  Data Analyst       Eurofins GSC IT   Bangalore,                           1, 2, 3     ad   
                                      DC                Karnataka                                             
- E40  2026-11-16  Business Analyst   WLEN WorldJobs    Bangalore,         INR 600,000       1, 2, 4     ad   
+ E43  2026-11-16  Business Analyst   WLEN WorldJobs    Bangalore,         INR 600,000       1, 2, 4     ad   
                   Data Analyst       LLP               Karnataka                                             
                   JobID JC0015828                                                                            
- E41  2026-11-13  Finance and        Stripe            Bangalore,                           1, 4        ad   
-                  Strategy Data                        Karnataka                                             
-                  Analyst                                                                                    
- E42  2026-11-13  Data Analyst       Fam               Bangalore,                           1, 4        ad   
-                                                       Karnataka                                             
- E43  2026-11-13  Clinical Data      HyrHub            Bangalore,         INR 700,000 -     1, 2, 3, 4  ad   
-                  Analyst                              Karnataka          INR 1,500,000                      
- E44  2026-11-13  Business Analyst,  Amazon            Bangalore,                           1, 4        ad   
-                  RBS ARTS                             Karnataka                                             
-                  (Automation                                                                                
-                  Reporting and                                                                              
-                  Tech Sciences)                                                                             
+ E44  2026-11-14  Sr. Data Research  RELX INC          Bangalore,                           1, 2        ad   
+                  Analyst II                           Karnataka                                             
                                                                                                              
 
-Saved C:\Users\chitt\Downloads\Jovec\runs\a618b363c715\brief.json and brief.md
-thread a618b363c715
+Saved C:\Users\chitt\Downloads\Jovec\runs\b36686fce5d7\brief.json, brief.md and a draft hiring_plan.md
+thread b36686fce5d7

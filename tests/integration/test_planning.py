@@ -1,4 +1,4 @@
-"""Phase 6: search planning and the plan-review pause, through the real graph."""
+"""Search planning and the plan-review pause, through the real graph."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def test_the_planners_tool_call_becomes_the_validated_plan(run):
     notes = " ".join(out.value["assumptions"])
     assert "already covered by 'Data Analyst'" in notes and "another seniority level" in notes
     assert "planner suggested 'Mumbai'" in notes
-    # What the ToolNode will execute (Phase 7): the validated titles and place, nothing else.
+    # What the ToolNode will execute: the validated titles and place, nothing else.
     [message] = [m for m in out.value["messages"] if isinstance(m, AIMessage)]
     assert (
         message.tool_calls[0]["args"]

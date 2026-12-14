@@ -347,7 +347,7 @@ def ask_user(state: ScoutState) -> dict:
     policy = state.get("policy") or RunPolicy()
     reply = interrupt(
         {
-            "kind": "clarification",  # lets a UI tell this pause apart from the plan review (Phase 6)
+            "kind": "clarification",  # lets a UI tell this pause apart from the plan review
             "round": round_no,
             "final": round_no >= policy.max_clarification_rounds,  # unclear answers will use defaults
             "questions": [q.model_dump() for q in questions],

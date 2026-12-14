@@ -1,4 +1,4 @@
-"""Phase 11 through the real graph: Python frames, the LLM writes, Python checks and renders."""
+"""The brief through the real graph: Python frames, the LLM writes, Python checks and renders."""
 
 from __future__ import annotations
 
@@ -139,7 +139,7 @@ def test_a_widened_place_shows_the_place_itself_and_judges_the_outlook_there(set
     assert demand.confidence == "medium" and "wider area" in demand.basis
 
 
-# --- Phase 12: the evidence trail through the graph ------------------------------------------
+# --- The evidence trail through the graph ---------------------------------------------------
 NUMBER = re.compile(r"\d[\d,.]*%?")
 
 
@@ -181,7 +181,7 @@ def test_an_audit_mismatch_is_shown_in_the_brief_never_hidden(settings):
     )  # credited up top
 
 
-# --- Phase 13: a failed job search is reported as such, never as an empty market --------------
+# --- A failed job search is reported as such, never as an empty market -----------------------
 def test_a_job_search_that_fails_outright_gives_an_honest_brief_without_an_llm_call(settings):
     from scout.errors import JobSourceError
 

@@ -3,7 +3,7 @@
 plan_search  The planner LLM is bound to the search_jobs tool; its tool call IS the plan
              (D18). The call's arguments are checked inside the LLM chain (a malformed call
              gets one repair round), then Python applies the guardrails below and writes a
-             clean tool call into state: the call a ToolNode will execute in Phase 7.
+             clean tool call into state: the call the ToolNode executes.
 review_plan  Optional pause (skipped with --yes): the user approves or edits the plan.
              interrupt() plus a pure merge of the edits, so re-running it on resume is safe.
 

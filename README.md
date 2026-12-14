@@ -38,7 +38,7 @@ extra: `pip install -c constraints.txt -e ".[dev,ui]"`, then `scout web`.
 
 Real environment variables with the same names override `.env`. Every live Adzuna response is saved
 (tracking tokens removed) to the git-ignored `.cache/recordings/`. `JOBS_SOURCE=offline` then searches
-those recordings instead of the API, so development spends no API calls. The repository ships no Adzuna
+those recordings instead of the API, so a saved search can be replayed without API calls. The repository ships no Adzuna
 data, so offline mode needs a live run first. An offline brief says it is a replay of saved ads, in its
 banner and header, and never calls their counts Adzuna's: a role or place never searched live finds only
 the saved ads that happen to match.
@@ -253,7 +253,7 @@ A model that answers badly gets one repair round with its rejected answer.
 - **A warning banner written by Python** when the evidence is weak or missing:
   - too few postings;
   - a widened place;
-  - a sampled market ("we read 150 of the 1,289 ads Adzuna lists"): pace then comes from Adzuna's own
+  - a sampled market ("we read 150 of the 1,273 ads Adzuna lists"): pace then comes from Adzuna's own
     counts;
   - postings the LLM could not read;
   - a job search that failed or stopped early, never reported as "no postings".
@@ -282,8 +282,8 @@ brief, not by a graph node, so any saved run gets one and it cannot disagree wit
   there are. The thresholds are calibrated on two markets. In a sampled market the employer count is a
   lower bound.
 - **Snippets only.** Adzuna returns about 500 characters per ad, often the employer's introduction, and
-  full ads cannot be fetched without scraping. Skills are therefore thin: in the Bangalore sample, 9 of
-  44 postings name one. This is the data, not the extraction: in a replay of 45 relevant postings, every
+  full ads cannot be fetched without scraping. Skills are therefore thin: in the Bangalore sample, 11 of
+  44 relevant postings name one. This is the data, not the extraction: in a replay of 45 relevant postings, every
   snippet was at most 500 characters, 36 were the employer's introduction with no skill in it, and the
   grounding check removed no skill the LLM gave (D96). Broad areas (Data Analytics, Business
   Intelligence, AI) are counted but marked apart from concrete skills such as SQL or Power BI.
@@ -306,7 +306,7 @@ brief, not by a graph node, so any saved run gets one and it cannot disagree wit
 ## Tests and evaluations
 
 ```bash
-pytest          # 635 tests, offline: fake LLMs and job sources, no keys, no network
+pytest          # 638 tests, offline: fake LLMs and job sources, no keys, no network
 ruff check .
 python evals/intake_eval.py   # live, on the real model: the intake pause (~25 free calls)
 python evals/plan_eval.py     # live: the planner's tool calls on 12 requests

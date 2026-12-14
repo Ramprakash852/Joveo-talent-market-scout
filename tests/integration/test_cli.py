@@ -289,7 +289,7 @@ def test_the_analysis_is_summarised(use_settings, monkeypatch):
     assert "Salary: 0 employer-disclosed figures, too few for a band" in text
 
 
-# --- scout evidence (Phase 12) ---------------------------------------------------------------
+# --- scout evidence -----------------------------------------------------------------------
 def _postings():
     from scout.models import Posting
 

@@ -1,4 +1,4 @@
-"""Brief nodes (Phase 11): Python frames, the LLM writes, Python checks and renders.
+"""Brief nodes: Python frames, the LLM writes, Python checks and renders.
 
 frame_brief     Python: the facts (numbers as placeholders, confidence, posting ids), the outlook
                 label (a fixed rule) and the title options. Nothing here comes from an LLM.
@@ -143,7 +143,8 @@ def _notes(state: ScoutState, market: MarketStats, writer: str, why_template: st
         )
     if len(market.read_by) > 1:
         notes.append(
-            "Postings read by: " + ", ".join(f"{m} ({n} batches)" for m, n in sorted(market.read_by.items()))
+            "Postings read by: "
+            + ", ".join(f"{m} ({n} batch{'' if n == 1 else 'es'})" for m, n in sorted(market.read_by.items()))
         )
     notes += [f"Search problem: {e}" for e in state.get("fetch_errors", [])]
     return notes

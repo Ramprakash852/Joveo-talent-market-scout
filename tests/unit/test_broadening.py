@@ -1,4 +1,4 @@
-"""Phase 8 broadening ladder: what "search again" means, tested as pure functions."""
+"""The broadening ladder: what "search again" means, tested as pure functions."""
 
 from __future__ import annotations
 

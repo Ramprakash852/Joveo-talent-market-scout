@@ -1,4 +1,4 @@
-"""Phase 11: what Python decides before the LLM writes (facts, confidence, the outlook rule)."""
+"""What Python decides before the LLM writes (facts, confidence, the outlook rule)."""
 
 from __future__ import annotations
 
@@ -242,6 +242,9 @@ def test_no_band_and_no_skills_are_stated_honestly():
     market = stats(salary=None, salary_disclosed=2, skills_named_in=0, skills=[])
     facts = {f.id: f for f in build_facts(REQUEST, POLICY, market, None, [])}
     assert "too few for a pay band" in facts["pay"].statement and facts["pay"].values["disclosed"] == "2"
+    assert facts["pay"].statement.endswith(
+        "which needs at least {min_salaries} salaries."
+    )  # a count, said so
     assert facts["skills"].statement.startswith("None of the {evidence} relevant postings name a skill")
     assert "listed" not in facts["demand"].values  # no search recorded: no Adzuna total to quote
 
@@ -316,7 +319,7 @@ def test_a_posting_is_local_when_its_area_or_location_names_the_place():
     assert is_local(Posting(id="d", title="x", area=["US", "Texas", "Austin"]), {"texas"})
 
 
-# --- Phase 13: why evidence is missing, salaries, skills, currency ---------------------------
+# --- Why evidence is missing, salaries, skills, currency ------------------------------------
 def test_a_failed_search_is_never_reported_as_an_empty_market():
     failed = frame_brief(
         REQUEST, POLICY, MarketStats(), None, [attempt(listed=0)], "'Data Analyst': quota used"
@@ -404,7 +407,7 @@ def test_a_sampled_market_says_so_counts_employers_as_a_floor_and_takes_pace_fro
         "newest-first list)."
     )
     assert frame.banner.endswith("the share of recent ads is Adzuna's own count.")
-    assert frame.outlook.steps[0].startswith("at least 57 employers (in the 150 of 1289 ads we read)")
+    assert frame.outlook.steps[0].startswith("at least 57 employers (in the 150 of 1,289 ads we read)")
     recency = next(f for f in frame.facts if f.id == "recency")
     assert recency.statement.startswith("{recent_count} of the {listed} ads Adzuna lists")
     assert (recency.values["recent_count"], recency.values["pace"], recency.ids) == ("550", "43%", [])

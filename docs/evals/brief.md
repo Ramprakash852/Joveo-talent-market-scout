@@ -28,7 +28,7 @@ Labels with reasons are in [brief_labels.json](brief_labels.json) and the drafts
 **Limits.** One labeller (the assistant that wrote the prompt, so not independent), 6 cases and 90
 sentences. A planned second, independent labeller was not run. Directional, not a benchmark.
 
-## Run 1 (2026-12-13), the Phase 11 prompt
+## Run 1 (2026-12-13), the first brief prompt
 
 - **First drafts:** 6/6 passed Python's checks.
 - **Models:** `gemini-3.8-flash` failed 3 of 6 calls (`GoogleAPIError`) and the fallback
@@ -83,5 +83,5 @@ Prompt:
   - One **repeats the zero hedge** (flash-lite). A Python check now rejects it, so the graph would
     send it back once.
 
-The Phase 11 live brief's "standard naming will maximize candidate reach" is now rejected too
+The first live brief's "standard naming will maximize candidate reach" is now rejected too
 (checked offline on the saved run).

@@ -213,8 +213,8 @@ outlook reason when the rule says senior people are scarcer.
 - No judging adjectives a figure does not back (strong, healthy, major, steady, brisk, surging, \
 straightforward): give the figure. Describe pace only by comparing {pace} with {steady}.
 - "In the few postings that say" only for what postings state (pay, skills, level, work mode) and only \
-when some do; when none do, say that none do. For counts (postings, employers, titles, pace) write \
-"directional".
+when some do; when none do, say that none do. For a low-confidence count (postings, employers, titles, \
+pace) write "directional". Never hedge a high-confidence finding: state it plainly.
 - When the request block says the market was sampled, never present counts of postings or employers \
 as the market's: they are of the sample. The market's size is {listed}, the ads Adzuna lists, in the \
 "demand" insight (include it), not in the summary.

@@ -1,6 +1,6 @@
 """Screening the collected postings, in pure functions with no LLM (D58, D59).
 
-Python counts and guarantees; the LLM (Phase 9) judges relevance. So nothing here removes a
+Python counts and guarantees; the LLM (analysis nodes) judges relevance. So nothing here removes a
 posting from the analysis except a repost (the same ad posted twice), and the title check
 only COUNTS: it decides whether to search again, never what the LLM gets to read.
 """

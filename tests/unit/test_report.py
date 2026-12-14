@@ -1,4 +1,4 @@
-"""Phase 11: Python's checks on the LLM's draft, the template brief, and the rendered output."""
+"""Python's checks on the LLM's draft, the template brief, and the rendered output."""
 
 from __future__ import annotations
 
@@ -63,6 +63,15 @@ def test_a_summary_sized_by_the_listed_count_is_sent_back():
     summary = "{listed} ads name {role}; {evidence} of the {read} read are this job. Pay is rarely shown."
     problems = check_draft(draft(summary=summary), FRAME)
     assert any("{listed} counts ads before duplicates were removed" in p for p in problems), problems
+
+
+def test_a_high_confidence_finding_is_stated_plainly_and_a_low_one_may_be_hedged():
+    assert next(f for f in FRAME.facts if f.id == "demand").confidence == "high"
+    problems = check_draft(
+        draft(insights=insight("demand", "Directional: {employers} employers hire.")), FRAME
+    )
+    assert any("a hedge on a high-confidence finding" in p for p in problems), problems
+    assert check_draft(draft(), FRAME) == []  # its pay insight (low confidence) says "Directional"
 
 
 def test_listed_is_never_written_as_the_total_the_relevant_postings_are_part_of():
@@ -328,7 +337,7 @@ def test_thin_evidence_shows_the_banner_first():
     assert text.index("> **Insufficient evidence") < text.index("## Summary")
 
 
-# --- Phase 12: rules learned from the live eval (docs/evals/brief.md) -------------------------
+# --- Rules learned from the live eval (docs/evals/brief.md) ----------------------------------
 @pytest.mark.parametrize(
     "summary",
     [
@@ -463,3 +472,18 @@ def test_a_whole_country_is_named_once_and_an_offline_header_says_replay():
     live = to_markdown(brief())
     assert live.startswith("# Talent market brief: Data Analyst in Bangalore, India\n")
     assert "offline replay" not in live.casefold() and "and 4 reposts." in live
+
+
+def test_large_counts_have_thousands_separators_and_the_base_reason_is_a_sentence():
+    wide = attempt(where="Texas", scope="region", listed=1289, fetched=150, recent=550)
+    frame = frame_brief(REQUEST, POLICY, stats(), None, [wide])
+    run_notes = notes().model_copy(update={"searches": [wide], "funnel": Funnel(fetched=1500, unique=1200)})
+    result = compose(
+        request=REQUEST, frame=frame, draft=template_draft(frame), written_by="gemini-test",
+        market=stats(), notes=run_notes, generated_at=NOW, postings={}, audit=CLEAN,
+    )  # fmt: skip
+    text = to_markdown(result)
+    assert "- **Base outlook:** Competitive. At least 42 employers (in the 150 of 1,289 ads we read)" in text
+    assert ": 150 of 1,289 (550 in the last 7 days, Adzuna's count)" in text
+    assert "- Fetched: 1,500 — " in text and "- Listed (a separate count): 1,289 — " in text
+    assert "after removing 300 duplicates" in text

@@ -1,4 +1,4 @@
-"""Phase 9: the market numbers, computed in Python from postings and the LLM's readings."""
+"""The market numbers, computed in Python from postings and the LLM's readings."""
 
 from __future__ import annotations
 

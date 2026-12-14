@@ -1,4 +1,4 @@
-"""Phase 8 through the real graph: reposts, the "enough postings?" count and the ladder."""
+"""Broadening through the real graph: reposts, the "enough postings?" count and the ladder."""
 
 from __future__ import annotations
 

@@ -71,7 +71,7 @@ class LLMUnavailableError(ScoutError):
 
 class LLMQuotaError(LLMUnavailableError):
     """A provider said its rate limit or quota is reached. For reading postings the run stops
-    here instead of crawling on the slow fallback (user decision, D69): resume later."""
+    here instead of crawling on the slow fallback (D69): resume later."""
 
 
 class LLMOutputError(ScoutError):

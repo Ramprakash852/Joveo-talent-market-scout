@@ -10,7 +10,7 @@ ScoutContext carries per-run dependencies (settings, LLM clients, job source).
 It is NOT checkpointed, which keeps API clients out of SQLite, so every
 invoke, including a resume, must pass it again.
 
-Fields are added phase by phase; each group below names the phase that uses it.
+Fields are grouped by the stage of the agent that writes them.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ class ScoutState(TypedDict, total=False):
     run_started_at: datetime  # fixed "now", so posting ages are reproducible
     policy: RunPolicy  # thresholds the routing functions compare against
 
-    # --- Clarification (Phase 5) ---
+    # --- Clarification ---
     remembered: Preferences  # the Store's preferences, read once per run so a resume decides the same (D93)
     request: HiringRequest  # the validated request; set once nothing blocks the search
     needs_clarification: bool  # routing flag written by assess_request
@@ -62,7 +62,7 @@ class ScoutState(TypedDict, total=False):
     assumptions: Annotated[list[str], operator.add]  # every default we applied, for the run notes
     abort_reason: str | None  # set when the request cannot be served (e.g. unsupported market)
 
-    # --- Search (Phases 6-8) ---
+    # --- Search ---
     search_plan: SearchPlan  # the validated plan (= the search_jobs call), possibly edited by the user
     messages: Annotated[list[AnyMessage], add_messages]  # ONLY the search tool calls and their results
     search_attempts: Annotated[list[SearchAttempt], operator.add]  # what each search did, per query
@@ -72,14 +72,14 @@ class ScoutState(TypedDict, total=False):
     postings: list[Posting]  # deduplicated union of everything fetched (replaced, not appended)
     funnel: Funnel  # counts after each filtering step
 
-    # --- Analysis (Phases 9-10) ---
+    # --- Analysis ---
     analysed_batches: Annotated[list[int], operator.add]  # batch ids finished by the Send fan-out
     readings: Annotated[list[PostingReading], operator.add]  # what the LLM read, one per posting
     unread_ids: Annotated[list[str], operator.add]  # postings whose batch never got a valid answer
     batch_models: Annotated[list[str], operator.add]  # which model read each batch (D68)
     market: MarketStats  # every number the brief may use (aggregate_market, Python)
 
-    # --- Brief (Phase 11) ---
+    # --- Brief ---
     brief_frame: BriefFrame  # what Python decided: facts, confidence, outlook, title options (frame_brief)
     brief_attempts: int  # LLM drafts asked for (at most policy.max_brief_attempts)
     brief_draft: BriefDraft | None  # the LLM's latest draft (None: no usable answer)

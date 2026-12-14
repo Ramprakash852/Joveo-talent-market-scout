@@ -1,7 +1,8 @@
 """Builds the LangGraph StateGraph: nodes, edges and the checkpointer.
 
-The wiring in build_builder() is the architecture (docs/DECISIONS.md). Node bodies were filled
-in phase by phase; Phase 11 added frame_brief and its decision (no evidence: no LLM call).
+The wiring in build_builder() is the architecture (docs/DECISIONS.md): the nodes, and the routing
+functions that make each decision (clarify or skip, enough postings or broaden, and no evidence: no
+LLM call for the brief).
 """
 
 from __future__ import annotations

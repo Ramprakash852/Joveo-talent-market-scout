@@ -185,7 +185,7 @@ class ModelChain:
     role: str
     models: tuple[BaseChatModel, ...]
     # Reading postings: a rate limit or quota stops the run (resume later) instead of moving
-    # on to a much slower fallback (user decision, D69).
+    # on to a much slower fallback (D69).
     stop_on_rate_limit: bool = False
     # Which model answered each call, for evaluations. Parallel calls append in any order:
     # use invoke_structured_with_model to know which model answered ONE call.

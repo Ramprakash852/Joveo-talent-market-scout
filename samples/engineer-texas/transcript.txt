@@ -1,6 +1,4 @@
-=== Part 1: the live run, 2026-12-13 (scout run "Engineer, Texas"; answers 1, 1, then Enter at the plan review) ===
-
-┌─ New run · thread a0d37860dd8a ─┐
+┌─ New run · thread 778016c2639f ─┐
 │ Engineer, Texas                 │
 └─────────────────────────────────┘
   ✓ assess_request
@@ -40,692 +38,128 @@
   ✓ fetch_postings
   ✓ collect_postings
     Searched Adzuna API (live), Texas (region), last 30 days: 150 postings not seen before
-      Software Engineer: 150 of 1289 matches (pages [1, 11, 20])
+      Software Engineer: 150 of 1273 matches (pages [1, 11, 20])
       Software Developer: target already reached
-    Postings so far: 147 distinct (150 fetched, 3 reposts); 138 match the job titles
+    Postings so far: 150 distinct (150 fetched, 0 reposts); 129 match the job titles
   ✓ analyse_batch
-    Read batch 1 of 8: 20 postings, 15 the same job (gemini-3.5-flash-lite)
+    Read batch 2 of 8: 20 postings, 16 the same job (gemini-3.5-flash-lite)
   ✓ analyse_batch
-    Read batch 2 of 8: 20 postings, 18 the same job (gemini-3.5-flash-lite)
+    Read batch 1 of 8: 20 postings, 20 the same job (gemini-3.5-flash-lite)
   ✓ analyse_batch
-    Read batch 3 of 8: 20 postings, 20 the same job (gemini-3.5-flash-lite)
+    Read batch 4 of 8: 20 postings, 19 the same job (gemini-3.5-flash-lite)
   ✓ analyse_batch
-    Read batch 4 of 8: 20 postings, 20 the same job (gemini-3.5-flash-lite)
-WARNING  extract: gemini-3.5-flash-lite failed (GoogleAPIError, HTTP 503: 503 UNAVAILABLE. {'error': {'code':
-         503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually     
-         temporary. Please try again later.', 'status': 'UNAVAILABLE'}})                                     
+    Read batch 5 of 8: 20 postings, 20 the same job (gemini-3.5-flash-lite)
   ✓ analyse_batch
-    Read batch 5 of 8: 20 postings, 19 the same job (gemini-3.5-flash-lite)
+    Read batch 6 of 8: 20 postings, 20 the same job (gemini-3.5-flash-lite)
   ✓ analyse_batch
-    Read batch 7 of 8: 20 postings, 18 the same job (gemini-3.5-flash-lite)
+    Read batch 7 of 8: 20 postings, 14 the same job (gemini-3.5-flash-lite)
   ✓ analyse_batch
-    Read batch 8 of 8: 7 postings, 7 the same job (gemini-3.5-flash-lite)
+    Read batch 3 of 8: 20 postings, 18 the same job (gemini-3.5-flash-lite)
   ✓ analyse_batch
-    Read batch 6 of 8: 20 postings, 18 the same job (openai/gpt-oss-20b)
+    Read batch 8 of 8: 10 postings, 9 the same job (gemini-3.5-flash-lite)
   ✓ aggregate_market
-    Read 147 of 147 postings: 135 the same job, 135 at the requested level
-    Skills named in 48 of 135: Java (8), Python (8), Elasticsearch (5), Appian (4), Lucene (4), .NET (3)
-    Salary from 13 employer-disclosed figures: 140,600 - 176,000 USD (p25-p75), median 169,000, confidence 
-medium
-    Batches read by: gemini-3.5-flash-lite (7), openai/gpt-oss-20b (1)
-  ✓ frame_brief
-    Outlook: Hard to fill (medium confidence) · evidence sufficient · 8 facts for the LLM to choose from
-  ✓ write_brief
-    Draft 1 written by gemini-3.5-flash-lite
-  ✓ validate_brief
-  ✓ render_brief
-    Brief ready (words: llm)
-
-                       Talent market brief: Software Engineer in Texas, United States                        
-
-2026-12-13 · salaries in USD · 147 postings read · words by gemini-3.5-flash-lite; every number computed in  
-Python from the postings                                                                                     
-
-Jobs by Adzuna: every posting comes from the Adzuna API.                                                     
-
-Summary                                                                                                      
-
-The market for a Software Engineer in Texas features 135 postings from 57 employers over the last 30 days.   
-Hiring pace is fast, with 59% of the postings from the last 30 days appearing in the last 7 days.            
-
-Hiring outlook: Hard to fill                                                                                 
-
-With 57 employers posting this job in Texas in the last 30 days and 59% of the last 30 days postings         
-appearing in the last 7 days compared to a steady expectation of 23%, the role is Hard to fill.              
-
-Confidence: medium. How the rule chose it:                                                                   
-
- • 57 employers posted this job in Texas in the 30 days before the newest posting: Competitive (under 10     
-   Favourable, 10-74 Competitive, 75 or more Hard to fill)                                                   
- • 59% of the last 30 days' postings appeared in the last 7 days (40% or more; steady hiring gives about     
-   23%), so one step harder                                                                                  
-
-Insights                                                                                                     
-
- 1 The most active employers are Elastic (30), Deloitte (15), Oracle (13); the largest has 22% of the        
-   postings, out of 57 employers in all.                                                                     
-   Top hiring employers · high confidence · 135 postings · evidence: 58 postings, marked 1 in the appendix   
- 2 In the few postings that say, 10% of the postings disclose pay ranging from USD 141,000 to USD 176,000 a  
-   year (the middle 50% of 13 salaries, median USD 169,000).                                                 
-   Pay · low confidence · 13 postings; covers 13 of 135 (partial) · evidence: 13 postings, marked 2 in the   
-   appendix                                                                                                  
- 3 48 of the 135 postings name skills; the most requested are Java (8 postings, 6 employers), Python (8),    
-   Elasticsearch (5 postings, 1 employer), Appian (4 postings, 1 employer), Lucene (4 postings, 1 employer). 
-   Skills · medium confidence · 48 postings; covers 48 of 135 (partial) · evidence: 23 postings, marked 3 in 
-   the appendix                                                                                              
- 4 Where the level is stated (111 of the 135 postings for this job, at any level): 65 senior, 34 lead, 7 mid,
-   5 entry.                                                                                                  
-   Seniority · high confidence · 111 postings · evidence: 111 postings, marked 4 in the appendix             
-
-Recommendations                                                                                              
-
- • Job title: Software Engineer                                                                              
- • Salary band: USD 141,000 to USD 176,000 a year (middle 50% of 13 employer-disclosed salaries; median USD  
-   169,000). Confidence: low (13 postings; covers 13 of 135 (partial)).                                      
- • Lead the job description with: Java, Python, .NET, Agile, C++ (named in 48 of 135 postings (medium        
-   confidence); left out, named by one employer only: Elasticsearch, Appian, Lucene, Angular)                
-
-Run notes                                                                                                    
-
-Questions asked                                                                                              
-
- • What type of engineer are you looking for? → Software Engineer                                            
- • Which area in Texas would you like to search? → All of Texas                                              
-
-Searches                                                                                                     
-
- • Search 1: Texas (region), last 30 days, Adzuna API (live). Software Engineer: 150 of 1289; Software       
-   Developer: skipped (target already reached). 150 new postings; 138 matching the titles so far.            
-
-Postings                                                                                                     
-
- • 150 fetched, 150 unique, 3 reposts left out; 147 read by the LLM (0 could not be read); 135 the same job; 
-   135 at the requested level (the evidence).                                                                
-
-Assumptions                                                                                                  
-
- • Seniority: all levels (not specified)                                                                     
- • Work mode: any (not specified)                                                                            
- • Currency: USD, the local currency of United States                                                        
- • Engineer means Software Engineer based on the recruiter's answer                                          
- • Texas means the state of Texas, United States                                                             
- • Search plan reviewed and approved by the user                                                             
-
-Notes                                                                                                        
-
- • Words by gemini-3.5-flash-lite; every number, confidence and the outlook label are Python's.              
- • Confidence: high from 30 postings, medium from 10, low below; one level lower when a finding covers under 
-   half of the postings, includes a wider area, or 20% or more could not be read. The outlook is never above 
-   medium: postings show demand, not how many candidates there are.                                          
- • Ages count back from the newest posting found (2026-12-13).                                               
- • Adzuna's salary estimates were ignored for 122 postings: only employer-disclosed salaries count, and they 
-   are assumed to be annual.                                                                                 
- • 9 skills the LLM named were not in the posting text and were dropped.                                     
- • Postings read by: gemini-3.5-flash-lite (7 batches), openai/gpt-oss-20b (1 batches)                       
-
-Audit: 126 figures recomputed from the postings behind them: all match.                                      
-
-Appendix: the postings behind this brief                                                                     
-
-Jobs by Adzuna: every posting comes from the Adzuna API. Only the title, employer, place, date, disclosed pay
-and a link are shown here. Insights: the numbered insights that rest on each posting.                        
-
-                                                                                                             
- Ref   Posted      Title              Employer           Place              Disclosed pay     Insights  Link 
- ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 
- E1    2026-12-13  Principal          Oracle             Tarrytown, Travis                    1, 4      ad   
-                   Application                           County                                              
-                   Software Engineer                                                                         
-                   (IC4) - Clinical                                                                          
-                   AI Product,                                                                               
-                   Oracle Health                                                                             
- E2    2026-12-13  Intern Conversion  Oracle             Tarrytown, Travis                    1, 4      ad   
-                   - Application                         County                                              
-                   Software Engineer                                                                         
- E3    2026-12-13  Intern Conversion  Oracle             Tarrytown, Travis                    1, 4      ad   
-                   - Platform                            County                                              
-                   Software Engineer                                                                         
- E4    2026-12-13  Principal          Oracle             Tarrytown, Travis                    1, 4      ad   
-                   Platform Software                     County                                              
-                   Engineer                                                                                  
- E5    2026-12-13  Senior Software    Keurig Dr Pepper   Frisco, Collin                       4         ad   
-                   Engineer                              County                                              
- E6    2026-12-13  Senior Software    Keurig Dr Pepper   Frisco, Collin                       4         ad   
-                   Engineer, Fleet                       County                                              
-                   Technology                                                                                
- E7    2026-12-13  Appian Architect   Deloitte           Fort Worth,                          1, 3      ad   
-                   - Software                            Tarrant County                                      
-                   Engineer                                                                                  
- E8    2026-12-13  Appian Architect   Deloitte           Highland Park,                       1, 3      ad   
-                   - Software                            Dallas                                              
-                   Engineer                                                                                  
- E9    2026-12-13  Appian Architect   Deloitte           Tarrytown, Travis                    1, 3      ad   
-                   - Software                            County                                              
-                   Engineer                                                                                  
- E10   2026-12-13  Agentic Delivery   Deloitte           Highland Park,                       1, 4      ad   
-                   Software Engineer                     Dallas                                              
-                   III                                                                                       
- E11   2026-12-13  Agentic Delivery   Deloitte           San Antonio,                         1, 4      ad   
-                   Software Engineer                     Bexar County                                        
-                   III                                                                                       
- E12   2026-12-13  Agentic Delivery   Deloitte           Roanoke, Denton                      1, 4      ad   
-                   Software Engineer                     County                                              
-                   III                                                                                       
- E13   2026-12-13  Mobile Developer   Deloitte           Tarrytown, Travis                    1, 4      ad   
-                   - Manager -                           County                                              
-                   Project, Lead                                                                             
-                   Software Engineer                                                                         
-                   II                                                                                        
- E14   2026-12-13  Mobile Developer   Deloitte           San Antonio,                         1, 4      ad   
-                   - Manager -                           Bexar County                                        
-                   Project, Lead                                                                             
-                   Software Engineer                                                                         
-                   II                                                                                        
- E15   2026-12-13  Lead Appian        Deloitte           Roanoke, Denton                      1, 3, 4   ad   
-                   Software Engineer                     County                                              
- E16   2026-12-13  Sr. Software       CrowdStrike        Tarrytown, Travis                    4         ad   
-                   Engineer, MarTech                     County                                              
-                   (Remote)                                                                                  
- E17   2026-12-13  Angular UI/Java    Accenture          Irving, Dallas                       3         ad   
-                   Software Engineer                                                                         
-                   6501062                                                                                   
- E18   2026-12-13  Angular UI/Java    Accenture          Old Sixth Ward,                      3         ad   
-                   Software Engineer                     Houston                                             
-                   6501062                                                                                   
- E19   2026-12-13  Angular UI/Java    Accenture          Tarrytown, Travis                    3         ad   
-                   Software Engineer                     County                                              
-                   6501062                                                                                   
- E20   2026-12-13  Sr. Software       Cisco              Plano, Collin      USD 139,000 -     2, 4      ad   
-                   Engineer                              County             USD 204,000                      
- E21   2026-12-13  Senior Software    Rocket Lab         Pasadena, Harris   USD 150,000 -     2, 4      ad   
-                   Engineer II                           County             USD 202,000                      
- E22   2026-12-13  Senior AI/ML       CVS Health         Irving, Dallas     USD 93,000 - USD  2, 4      ad   
-                   Software Engineer                                        185,000                          
- E23   2026-12-13  Associate          Fortive            Balcones, Travis                     4         ad   
-                   Software Engineer                     County                                              
- E24   2026-12-13  Engineer/Sr        American Airlines  Fort Worth,                          4         ad   
-                   Engineer, IT       Inc                Tarrant County                                      
-                   Software                                                                                  
- E25   2026-12-13  Principal AI &     AT&T               Dallas, Texas                        4         ad   
-                   Agentic Software                                                                          
-                   Engineer                                                                                  
- E26   2026-12-13  Embedded Software  Lockheed Martin    Grand Prairie,                       4         ad   
-                   Engineer Sr Stf -                     Dallas                                              
-                   E5                                                                                        
- E27   2026-12-13  Senior Platform    Oracle             Austin, Travis                       4         ad   
-                   Software Engineer  Corporation        County                                              
- E28   2026-12-13  Real-Time          Boeing             Richardson,                          4         ad   
-                   Software Engineer                     Dallas                                              
-                   - Simulation                                                                              
-                   (Associate or                                                                             
-                   Experienced)                                                                              
- E29   2026-12-13  Senior Software    NVIDIA             Austin, Travis                       4         ad   
-                   Engineer, AI                          County                                              
-                   Compute                                                                                   
-                   Scheduling                                                                                
- E30   2026-12-13  Staff Software     Google             Sunnyvale, Dallas                    4         ad   
-                   Engineer,                                                                                 
-                   Infrastructure,                                                                           
-                   Google Cloud AI                                                                           
- E31   2026-12-13  Software           MLB                Crestwood,                           4         ad   
-                   Engineer,                             Houston                                             
-                   Baseball                                                                                  
-                   Solutions                                                                                 
- E32   2026-12-13  Software           Amazon             Austin, Travis     USD 144,000 -     2, 4      ad   
-                   Development                           County             USD 194,000                      
-                   Engineer II,                                                                              
-                   Amazon Flex, Last                                                                         
-                   Mile - UTX                                                                                
- E33   2026-12-13  Software Engineer  FCCU Career        Copperfield,                         3, 4      ad   
-                   III                                   Houston                                             
- E34   2026-12-13  Senior Software    Cloudera           Austin, Travis                       4         ad   
-                   Engineer-Full                         County                                              
-                   Stack                                                                                     
- E35   2026-12-13  Software           Apple              Mc Neil, Travis                      4         ad   
-                   Engineer:                             County                                              
-                   DevOps/Automation                                                                         
-                   Engineer                                                                                  
- E36   2026-12-13  Senior Full Stack  INFINITE CHOICE    University Park,                     4         ad   
-                   Software Engineer                     Dallas                                              
- E37   2026-12-13  Software Engineer  JPMorganChase      Plano, Collin                        3, 4      ad   
-                   III -                                 County                                              
-                   Python/Java/Djan…                                                                         
- E38   2026-12-13  Software           Neuralink          Austin, Travis     USD 138,000 -     2, 4      ad   
-                   Engineer,                             County             USD 200,000                      
-                   Infrastructure                                                                            
- E39   2026-12-13  Full-Stack         Jobot              Bedford, Tarrant   USD 140,000 -     2, 4      ad   
-                   Software Engineer                     County             USD 155,000                      
- E40   2026-12-13  Staff Software     FINRA              Plano, Collin      USD 101,000 -     2, 4      ad   
-                   Engineer                              County             USD 180,000                      
- E41   2026-12-13  Lead Software      JPMorganChase      Plano, Collin                        4         ad   
-                   Engineer                              County                                              
- E42   2026-12-13  Hybrid Senior      GD Information     Arlington,         USD 187,000 -     2, 3, 4   ad   
-                   Full Stack         Technology         Tarrant County     USD 207,000                      
-                   Software Engineer                                                                         
- E43   2026-12-13  Automation         Blue Origin        Central, Angelina                    4         ad   
-                   Software Engineer                     County                                              
-                   III, Solar                                                                                
-                   Operations                                                                                
- E44   2026-12-13  Software Engineer  Apple              Mc Neil, Travis                      4         ad   
-                   Security Server                       County                                              
-                   Applications,                                                                             
-                   Enterprise                                                                                
-                   Technology                                                                                
-                   Services                                                                                  
- E45   2026-12-07  Senior Software    Elastic            Trammells, Harris                    1, 4      ad   
-                   Engineer -                            County                                              
-                   Performance                                                                               
-                   Tuning                                                                                    
- E46   2026-12-07  Senior Software    Elastic            Bee Cave, Travis                     1, 4      ad   
-                   Engineer - Vector                     County                                              
-                   Search                                                                                    
- E47   2026-12-07  Principal          Elastic            Trammells, Harris                    1, 4      ad   
-                   Software Engineer                     County                                              
-                   I - CI/CD -                                                                               
-                   Platform                                                                                  
-                   Engineering                                                                               
-                   Productivity                                                                              
- E48   2026-12-07  Senior Software    Elastic            Trammells, Harris                    1, 4      ad   
-                   Engineer - Query                      County                                              
-                   Engine, Database                                                                          
-                   Internals                                                                                 
- E49   2026-12-07  Principal          Elastic            Bee Cave, Travis                     1, 4      ad   
-                   Software Engineer                     County                                              
-                   - Vector Search                                                                           
- E50   2026-12-07  Senior Software    Elastic            Highland Park,                       1, 4      ad   
-                   Engineer - Vector                     Dallas                                              
-                   Search                                                                                    
- E51   2026-12-07  Senior Software    Elastic            Highland Park,                       1, 4      ad   
-                   Engineer - Query                      Dallas                                              
-                   Engine, Database                                                                          
-                   Internals                                                                                 
- E52   2026-12-07  Principal          Elastic            Bee Cave, Travis                     1, 4      ad   
-                   Software Engineer                     County                                              
-                   - Search Infra                                                                            
- E53   2026-12-07  Senior Software    Elastic            Bee Cave, Travis                     1, 4      ad   
-                   Engineer - Query                      County                                              
-                   Engine, Database                                                                          
-                   Internals                                                                                 
- E54   2026-12-07  Senior Software    Elastic            Trammells, Harris                    1, 4      ad   
-                   Engineer -                            County                                              
-                   Serverless -                                                                              
-                   Platform Control                                                                          
-                   Plane                                                                                     
- E55   2026-12-07  Senior Software    Elastic            Trammells, Harris                    1, 4      ad   
-                   Engineer - IAM -                      County                                              
-                   Control Plane -                                                                           
-                   Platform                                                                                  
- E56   2026-12-07  Principal          Elastic            Trammells, Harris                    1, 4      ad   
-                   Software Engineer                     County                                              
-                   - Storage Engine                                                                          
- E57   2026-12-07  Senior Software    Elastic            Bee Cave, Travis                     1, 4      ad   
-                   Engineer - IAM -                      County                                              
-                   Control Plane -                                                                           
-                   Platform                                                                                  
- E58   2026-12-07  Principal          Elastic            Highland Park,                       1, 4      ad   
-                   Software Engineer                     Dallas                                              
-                   I - CI/CD -                                                                               
-                   Platform                                                                                  
-                   Engineering                                                                               
-                   Productivity                                                                              
- E59   2026-12-07  Senior Software    Elastic            Highland Park,                       1, 4      ad   
-                   Engineer - IAM -                      Dallas                                              
-                   Control Plane -                                                                           
-                   Platform                                                                                  
- E60   2026-12-07  Senior Software    Elastic            Highland Park,                       1, 4      ad   
-                   Engineer -                            Dallas                                              
-                   Performance                                                                               
-                   Tuning                                                                                    
- E61   2026-12-07  Principal          Elastic            Bee Cave, Travis                     1, 4      ad   
-                   Software Engineer                     County                                              
-                   I - CI/CD -                                                                               
-                   Platform                                                                                  
-                   Engineering                                                                               
-                   Productivity                                                                              
- E62   2026-12-07  Principal          Elastic            Highland Park,                       1, 4      ad   
-                   Software Engineer                     Dallas                                              
-                   - Storage Engine                                                                          
- E63   2026-12-07  Senior Software    Qualia             Bee Cave, Travis                     4         ad   
-                   Engineer II,                          County                                              
-                   Cloud Security                                                                            
- E64   2026-12-07  Senior Software    Elastic            Trammells, Harris                    1, 3, 4   ad   
-                   Engineer - Vector                     County                                              
-                   Search                                                                                    
- E65   2026-12-07  Senior Software    Elastic            Highland Park,                       1, 4      ad   
-                   Engineer -                            Dallas                                              
-                   Serverless -                                                                              
-                   Platform Control                                                                          
-                   Plane                                                                                     
- E66   2026-12-07  Senior Software    Elastic            Bee Cave, Travis                     1, 4      ad   
-                   Engineer -                            County                                              
-                   Serverless -                                                                              
-                   Platform Control                                                                          
-                   Plane                                                                                     
- E67   2026-12-07  Senior Software    Elastic            Trammells, Harris                    1, 4      ad   
-                   Engineer -                            County                                              
-                   Storage Engine,                                                                           
-                   Database                                                                                  
-                   Internals                                                                                 
- E68   2026-12-07  Principal          Elastic            Highland Park,                       1, 4      ad   
-                   Software Engineer                     Dallas                                              
-                   - Performance                                                                             
-                   Tuning                                                                                    
- E69   2026-12-07  Principal          Elastic            Highland Park,                       1, 3, 4   ad   
-                   Software Engineer                     Dallas                                              
-                   - Search Infra                                                                            
- E70   2026-12-07  Principal          Elastic            Trammells, Harris                    1, 3, 4   ad   
-                   Software Engineer                     County                                              
-                   - Vector Search                                                                           
- E71   2026-12-07  Principal          Elastic            Bee Cave, Travis                     1, 4      ad   
-                   Software Engineer                     County                                              
-                   - Storage Engine                                                                          
- E72   2026-12-07  Principal          Elastic            Highland Park,                       1, 4      ad   
-                   Software Engineer                     Dallas                                              
-                   I - Platform                                                                              
-                   Billing Core                                                                              
- E73   2026-12-07  Principal          Elastic            Highland Park,                       1, 3, 4   ad   
-                   Software Engineer                     Dallas                                              
-                   - Vector Search                                                                           
- E74   2026-12-07  Principal          Elastic            Trammells, Harris                    1, 4      ad   
-                   Software Engineer                     County                                              
-                   - Performance                                                                             
-                   Tuning                                                                                    
- E75   2026-12-07  Principal          Elastic            Trammells, Harris                    1, 3, 4   ad   
-                   Software Engineer                     County                                              
-                   - Search Infra                                                                            
- E76   2026-12-07  .NET/Python        ACS Consultancy    Fort Sam Houston,                    3, 4      ad   
-                   Software Engineer  Services, Inc.     Bexar County                                        
-                   - 3 Yrs Exp                                                                               
- E77   2026-12-06  Principal,         Cotality           Dallas, Texas                        4         ad   
-                   Software                                                                                  
-                   Development                                                                               
-                   Engineer                                                                                  
- E78   2026-12-06  Sr. Software       CDK                Austin, Travis                       4         ad   
-                   Engineer                              County                                              
- E79   2026-12-06  3D Software        Peterson           Plano, Collin                                  ad   
-                   Engineer           Technology         County                                              
-                                      Partners                                                               
- E80   2026-12-06  Software Engineer  Deloitte           Old Sixth Ward,                      1, 4      ad   
-                   Manager                               Houston                                             
- E81   2026-12-06  Software Engineer  Deloitte           Tarrytown, Travis                    1, 4      ad   
-                   Manager                               County                                              
- E82   2026-12-06  Software Engineer  Deloitte           San Antonio,                         1, 4      ad   
-                   Manager                               Bexar County                                        
- E83   2026-12-06  Software Engineer  Deloitte           Roanoke, Denton                      1, 4      ad   
-                   Manager                               County                                              
- E84   2026-12-06  Software Engineer  Deloitte           Highland Park,                       1, 4      ad   
-                   Manager                               Dallas                                              
- E85   2026-12-06  Software Engineer  Deloitte           Fort Worth,                          1, 4      ad   
-                   Manager                               Tarrant County                                      
- E86   2026-12-06  Software Engineer  Coinbase           Tarrytown, Travis                              ad   
-                                                         County                                              
- E87   2026-12-06  Digital Android    Citigroup          Irving, Dallas                       4         ad   
-                   Software Engineer                                                                         
- E88   2026-12-06  Digital Senior     Citigroup          Irving, Dallas                       4         ad   
-                   Android Software                                                                          
-                   Engineer                                                                                  
- E89   2026-12-06  Digital Software   Citigroup          Irving, Dallas                       4         ad   
-                   Engineer Lead                                                                             
-                   Analyst Vice                                                                              
-                   President                                                                                 
- E90   2026-12-06  Early Career NASA  CACI               Old Sixth Ward,                      4         ad   
-                   Spacecraft Flight  International      Houston                                             
-                   Software                                                                                  
-                   Development                                                                               
-                   Engineer                                                                                  
- E91   2026-12-06  Advanced           York Spaces        Austin, Travis                                 ad   
-                   Development and    Systems            County                                              
-                   Autonomy Software                                                                         
-                   Engineer                                                                                  
- E92   2026-12-06  Software Engineer  Wert Group         Austin, Travis                       3         ad   
-                                                         County                                              
- E93   2026-12-06  Software Engineer  Craftbridge        Balcones, Travis                               ad   
-                                      Digital            County                                              
- E94   2026-12-06  Director,          Cotality           Dallas, Texas      USD 161,000 -     2, 4      ad   
-                   Software                                                 USD 210,000                      
-                   Engineering                                                                               
- E95   2026-11-25  Full Stack         DataAnnotation     Plano, Collin                                  ad   
-                   Software Engineer                     County                                              
-                   (part-time work                                                                           
-                   from home) - AI                                                                           
-                   Trainer                                                                                   
- E96   2026-11-25  Senior Software    Invicti Security   Austin, Travis                       4         ad   
-                   Engineer, Agentic                     County                                              
-                   AI                                                                                        
- E97   2026-11-25  Infrastructure     Bank of America    Plano, Collin      USD 108,000 -     2, 4      ad   
-                   Engineer Lead -                       County             USD 165,000                      
-                   NonStop Software                                                                          
-                   Engineer                                                                                  
- E98   2026-11-25  Embedded Hardware  Oratomic           Pasadena, Harris   USD 200,000 -     2         ad   
-                   & Software                            County             USD 350,000                      
-                   Engineer                                                                                  
- E99   2026-11-24  Assistant Vice     Bank of America    Plano, Collin                        4         ad   
-                   President;                            County                                              
-                   Software Engineer                                                                         
-                   III                                                                                       
- E100  2026-11-24  Lead Software      JPMorgan Chase     Galena Park,                         3, 4      ad   
-                   Engineer -         Bank, N.A.         Harris County                                       
-                   Java/Python/Cloud                                                                         
- E101  2026-11-24  Senior Associate,  Harris             Greenville, Hunt                     4         ad   
-                   Software           Corporation        County                                              
-                   Engineering                                                                               
- E102  2026-11-24  Senior             Harris             Greenville, Hunt                     4         ad   
-                   Specialist,        Corporation        County                                              
-                   Software                                                                                  
-                   Engineering                                                                               
- E103  2026-11-24  Data Software      DataAnnotation     Allen, Collin                                  ad   
-                   Engineer                              County                                              
-                   (part-time work                                                                           
-                   from home) - AI                                                                           
-                   Trainer                                                                                   
- E104  2026-11-24  Mobile Software    DataAnnotation     Sugar Land, Fort                               ad   
-                   Engineer (part                        Bend County                                         
-                   time work from                                                                            
-                   home) - AI                                                                                
-                   Trainer                                                                                   
- E105  2026-11-24  Software Engineer  AGM Tech           Highland Park,                       3, 4      ad   
-                   Lead               Solutions, LLC     Dallas                                              
- E106  2026-11-24  Software Systems   MORI Associates    Houston, Harris                                ad   
-                   Engineer - Lunar                      County                                              
-                   Lander Program                                                                            
- E107  2026-11-24  Software           Source Code        Plano, Collin                        4         ad   
-                   Engineer- Core     Technologies LLC   County                                              
-                   Java- Advanced                                                                            
- E108  2026-11-24  Software Engineer  Career Soft        Plano, Collin                                  ad   
-                                      Solutions Inc      County                                              
- E109  2026-11-24  Senior Software    Oracle             Tarrytown, Travis                    1, 4      ad   
-                   Developer |                           County                                              
-                   Oracle Database                                                                           
-                   Platform                                                                                  
-                   Engineering                                                                               
- E110  2026-11-24  Software Engineer  M. C. Dean         Tarrytown, Travis                    4         ad   
-                   4                                     County                                              
- E111  2026-11-24  Software Engineer  Kelly Services     Fort Worth,                          3         ad   
-                   - Kotlin / Java                       Tarrant County                                      
- E112  2026-11-24  Lead Software      JPMorgan Chase     Old Sixth Ward,                      3, 4      ad   
-                   Engineer -                            Houston                                             
-                   Python/React                                                                              
- E113  2026-11-24  Software Engineer  JPMorgan Chase     Old Sixth Ward,                      4         ad   
-                   III                                   Houston                                             
- E114  2026-11-24  Software Engineer  JPMorgan Chase     Plano, Collin                        4         ad   
-                   III - Agentic                         County                                              
-                   Data Quality                                                                              
-                   Platform                                                                                  
- E115  2026-11-24  Lead Software      JPMorgan Chase     Old Sixth Ward,                      4         ad   
-                   Engineer -                            Houston                                             
-                   Developer                                                                                 
-                   Platform (SCM)                                                                            
- E116  2026-11-24  Software           Cisco              Tarrytown, Travis                    3, 4      ad   
-                   Engineering                           County                                              
-                   Technical Leader                                                                          
- E117  2026-11-24  Technical Lead,    Cisco              Tarrytown, Travis                    4         ad   
-                   AI-Native                             County                                              
-                   Software                                                                                  
-                   Engineering                                                                               
-                   (hybrid) -                                                                                
-                   2025652                                                                                   
- E118  2026-11-24  AI Native          Accenture          Old Sixth Ward,                                ad   
-                   Software Engineer                     Houston                                             
-                   - Americas Market                                                                         
- E119  2026-11-24  AI Native          Accenture          Tarrytown, Travis                              ad   
-                   Software Engineer                     County                                              
-                   - Americas Market                                                                         
- E120  2026-11-24  AI Native          Accenture          Irving, Dallas                                 ad   
-                   Software Engineer                                                                         
-                   - Americas Market                                                                         
- E121  2026-11-24  Senior Software    Lynx Software      Houston, Harris                      4         ad   
-                   Engineer           Technologies       County                                              
- E122  2026-11-24  Software Engineer  JPMorganChase      Houston, Harris                      4         ad   
-                   III                                   County                                              
- E123  2026-11-24  AI Software        Yoh - A Day &      Plano, Collin                                  ad   
-                   Engineer-Reliabi…  Zimmerman Company  County                                              
- E124  2026-11-23  Senior Software    Lynx Software      Crestwood,         USD 124,000 -     2, 4      ad   
-                   Engineer           Technologies,      Houston            USD 175,000                      
-                                      Inc.                                                                   
- E125  2026-11-23  Software Engineer  Motion             Fort Worth,                          3         ad   
-                   - Kotlin / Java    Recruitment        Tarrant County                                      
-                                      Partners, LLC                                                          
- E126  2026-11-23  Principal          NVIDIA             Austin, Travis                       4         ad   
-                   Software                              County                                              
-                   Engineer, E2E                                                                             
-                   Performance and                                                                           
-                   Goodput — CSP                                                                             
-                   Engagements                                                                               
- E127  2026-11-23  Senior Principal   Oracle             Tarrytown, Travis                    1, 4      ad   
-                   Software                              County                                              
-                   Engineer, Core                                                                            
-                   Infrastructure -                                                                          
-                   GPU Systems and                                                                           
-                   Manufacturing                                                                             
-                   Software                                                                                  
- E128  2026-11-23  Software Engineer  Jobot              Austin, Travis     USD 120,000 -     2         ad   
-                                                         County             USD 150,000                      
- E129  2026-11-22  Senior Platform    Oracle             Tarrytown, Travis                    1, 4      ad   
-                   Software Engineer                     County                                              
- E130  2026-11-22  Principal          Oracle             Tarrytown, Travis                    1, 4      ad   
-                   Platform Software                     County                                              
-                   Engineer                                                                                  
- E131  2026-11-22  Lead Principal     Oracle             Tarrytown, Travis                    1, 4      ad   
-                   Application                           County                                              
-                   Software Engineer                                                                         
- E132  2026-11-22  Senior Platform    Oracle             Tarrytown, Travis                    1, 4      ad   
-                   Software Engineer                     County                                              
- E133  2026-11-22  Senior Platform    Oracle             Tarrytown, Travis                    1, 4      ad   
-                   Software Engineer                     County                                              
- E134  2026-11-22  Principal          Oracle             Tarrytown, Travis                    1, 4      ad   
-                   Application                           County                                              
-                   Software Engineer                                                                         
- E135  2026-11-22  Principal          Oracle             Old Sixth Ward,                      1, 4      ad   
-                   Application                           Houston                                             
-                   Software Engineer                                                                         
-                                                                                                             
-
-Saved C:\Users\chitt\Downloads\Jovec\runs\a0d37860dd8a\brief.json and brief.md
-thread a0d37860dd8a
-
-=== Part 2: the same run replayed from its search step after D88 (python scripts/replay_from.py a0d37860dd8a fetch_postings) ===
-=== Pages and the 7-day count come from this run's own recordings: no new Adzuna calls. The brief above Part 2 is superseded by this one. ===
-
-Replaying run a0d37860dd8a from fetch_postings (checkpoint 1f1f72b6-facf-67fc-8005-4223b5e09fe7)
-INFO     reusing a page this run already fetched (no API call)                                               
-INFO     reusing a page this run already fetched (no API call)                                               
-INFO     reusing a page this run already fetched (no API call)                                               
-INFO     reusing a page this run already fetched (no API call)                                               
-  ✓ fetch_postings
-  ✓ collect_postings
-    Searched Adzuna API (live), Texas (region), last 30 days: 150 postings not seen before
-      Software Engineer: 150 of 1289 matches (pages [1, 11, 20])
-      Software Developer: target already reached
-    Postings so far: 147 distinct (150 fetched, 3 reposts); 138 match the job titles
-  ✓ analyse_batch
-    Read batch 2 of 8: 20 postings, 18 the same job (gemini-3.5-flash-lite)
-  ✓ analyse_batch
-    Read batch 1 of 8: 20 postings, 15 the same job (gemini-3.5-flash-lite)
-  ✓ analyse_batch
-    Read batch 4 of 8: 20 postings, 20 the same job (gemini-3.5-flash-lite)
-  ✓ analyse_batch
-    Read batch 3 of 8: 20 postings, 20 the same job (gemini-3.5-flash-lite)
-  ✓ analyse_batch
-    Read batch 6 of 8: 20 postings, 18 the same job (gemini-3.5-flash-lite)
-  ✓ analyse_batch
-    Read batch 5 of 8: 20 postings, 19 the same job (gemini-3.5-flash-lite)
-  ✓ analyse_batch
-    Read batch 7 of 8: 20 postings, 18 the same job (gemini-3.5-flash-lite)
-  ✓ analyse_batch
-    Read batch 8 of 8: 7 postings, 7 the same job (gemini-3.5-flash-lite)
-  ✓ aggregate_market
-    Read 147 of 147 postings: 135 the same job, 135 at the requested level
-    Skills named in 35 of 135: Java (8), Python (7), Elasticsearch (5), Appian (4), Lucene (4), .NET (3)
-    Salary from 13 employer-disclosed figures: 140,600 - 176,000 USD (p25-p75), median 169,000, confidence 
+    Read 150 of 150 postings: 136 the same job, 136 at the requested level
+    Skills named in 45 of 136: Java (12), Python (10), machine learning (7), C++ (6), React (6), full-stack 
+(6)
+    Salary from 23 employer-disclosed figures: 109,000 - 154,650 USD (p25-p75), median 130,000, confidence 
 medium
   ✓ frame_brief
     Outlook: Hard to fill (medium confidence) · evidence sufficient · 8 facts for the LLM to choose from
-    Sampled: we read 150 of the 1,289 ads Adzuna lists for Software Engineer in Texas (pages 1, 11, 20 of the
+    Sampled: we read 150 of the 1,273 ads Adzuna lists for Software Engineer in Texas (pages 1, 11, 20 of the
 newest-first list). Counts such as postings and employers are of this sample, not of the whole market; the 
 share of recent ads is Adzuna's own count.
   ✓ write_brief
     Draft 1 written by gemini-3.5-flash-lite
   ✓ validate_brief
+    Draft rejected: summary: {listed} counts ads before duplicates were removed or any was read; size the 
+market by {evidence}, the relevant postings
+  ✓ write_brief
+    Draft 2 written by gemini-3.5-flash-lite
+  ✓ validate_brief
   ✓ render_brief
     Brief ready (words: llm)
+  ✓ remember_preferences
+    Remembered for your next runs: country United States (scout prefs to see or forget)
 
                        Talent market brief: Software Engineer in Texas, United States                        
 
-2026-12-13 · salaries in USD · 147 postings read · words by gemini-3.5-flash-lite; every number computed in  
+2026-12-14 · salaries in USD · 150 postings read · words by gemini-3.5-flash-lite; every number computed in  
 Python from the postings                                                                                     
 
 Jobs by Adzuna: every posting comes from the Adzuna API.                                                     
 
-▌ Sampled: we read 150 of the 1,289 ads Adzuna lists for Software Engineer in Texas (pages 1, 11, 20 of the
+▌ Sampled: we read 150 of the 1,273 ads Adzuna lists for Software Engineer in Texas (pages 1, 11, 20 of the
 ▌ newest-first list). Counts such as postings and employers are of this sample, not of the whole market;   
 ▌ the share of recent ads is Adzuna's own count.                                                           
 
 Summary                                                                                                      
 
-Adzuna lists 1,289 ads for Software Engineer in Texas. The market was sampled by reading 147 postings of this
-sample, showing 135 postings from 57 employers.                                                              
+The market for Software Engineer in Texas is Hard to fill, sized by 136 relevant postings from our sample of 
+150 postings read. Evidence strength is shown by pay from 23 and skills from 45 of the 136 relevant postings.
 
 Hiring outlook: Hard to fill                                                                                 
 
-With 57 employers in the sample posting in the 30 days and 44% of recent postings appearing in the last 7    
-days compared to the steady 23%, the role is classified as Hard to fill.                                     
+ • Base outlook: Competitive. At least 55 employers (in the 150 of 1,273 ads we read) posted this job in     
+   Texas in the 30 days before the newest posting; the configured ranges are under 10 Favourable, 10-74      
+   Competitive and 75 or more Hard to fill.                                                                  
+ • Recent-activity signal: High: 45% of the ads listed for the title in the last 30 days (the source's own   
+   counts) appeared in the last 7 days; the configured high-activity threshold is 40% (steady hiring would   
+   give about 23%).                                                                                          
+ • Adjustment: Recent activity is high, which the configured rule reads as more employers competing for the  
+   same people (it does not show that hiring is harder): one level harder (Competitive → Hard to fill).      
+ • Final outlook: Hard to fill.                                                                              
+ • Confidence: medium, based on 136 relevant postings from 55 employers; never above medium, because postings
+   show demand, not how many candidates there are.                                                           
 
-Confidence: medium. How the rule chose it:                                                                   
-
- • at least 57 employers (in the 150 of 1289 ads we read) posted this job in Texas in the 30 days before the 
-   newest posting: Competitive (under 10 Favourable, 10-74 Competitive, 75 or more Hard to fill)             
- • 44% of the last 30 days' postings appeared in the last 7 days (40% or more; steady hiring gives about     
-   23%), so one step harder                                                                                  
+This is a directional MVP heuristic based on configured thresholds, not a validated labor-market prediction  
+model.                                                                                                       
 
 Insights                                                                                                     
 
- 1 Adzuna lists 1,289 ads with Software Engineer in the title in Texas for the last 30 days. Of the 147      
-   postings read, 135 are this job, from 57 employers.                                                       
-   Demand and volume · high confidence · 135 postings · evidence: all 135 evidence postings (E1-E135)        
- 2 The most active employers are Elastic (30), Deloitte (15), Oracle (13); the largest has 22% of the        
-   postings, out of 57 employers in all.                                                                     
-   Top hiring employers · high confidence · 135 postings · evidence: 58 postings, marked 2 in the appendix   
- 3 564 of the 1,289 ads Adzuna lists for the last 30 days were posted in the last 7 days (44%); steady hiring
-   would give about 23%.                                                                                     
-   How recent · high confidence · Adzuna's own counts: 564 and 1,289 ads                                     
- 4 In the few postings that say, where employers disclose pay, it runs from USD 141,000 to USD 176,000 a year
-   (the middle 50% of 13 salaries, median USD 169,000). 10% of the postings disclose pay.                    
-   Pay · low confidence · 13 postings; covers 13 of 135 (partial) · evidence: 13 postings, marked 4 in the   
+Demand & volume                                                                                              
+
+ • 1. Out of 150 postings read, 136 are relevant for this job from 55 employers. Separately, Adzuna lists    
+   1,273 ads with Software Engineer in the title in Texas for the last 30 days.                              
+   Demand and volume · high confidence · 136 relevant postings · evidence: all 136 evidence postings         
+   (E1-E136)                                                                                                 
+
+Compensation                                                                                                 
+
+▌ Thin salary evidence (23 salary-covered postings of the 136 relevant (partial)): read the pay figures as 
+▌ directional, not as the market rate.                                                                     
+
+ • 3. In the few postings that say (17% of the 136 relevant postings), directional pay runs from USD 109,000 
+   to USD 155,000 a year for 23 salaries with a median of USD 130,000.                                       
+   Pay · low confidence · 23 salary-covered postings of the 136 relevant (partial) · evidence: 23 postings,  
+   marked 3 in the appendix                                                                                  
+
+Skills                                                                                                       
+
+ • 4. In the 45 of the 136 relevant postings that name skills, the most requested are Java (12 postings, 8   
+   employers), Python (10 postings, 8 employers), machine learning (7 postings, 4 employers), C++ (6), React 
+   (6 postings, 3 employers).                                                                                
+   Skills · medium confidence · 45 skill-covered postings of the 136 relevant (partial) · evidence: 30       
+   postings, marked 4 in the appendix                                                                        
+
+Seniority                                                                                                    
+
+ • 2. Where the level is stated (102 of the 136 postings), the mix is 51 senior, 34 lead, 11 entry, 6 mid.   
+   Seniority · high confidence · 102 postings stating a level · evidence: 102 postings, marked 2 in the      
    appendix                                                                                                  
- 5 35 of the 135 postings name skills; the most requested are Java (8 postings, 6 employers), Python (7),    
-   Elasticsearch (5 postings, 1 employer), Appian (4 postings, 1 employer), Lucene (4 postings, 1 employer). 
-   Skills · medium confidence · 35 postings; covers 35 of 135 (partial) · evidence: 22 postings, marked 5 in 
-   the appendix                                                                                              
 
 Recommendations                                                                                              
 
- • Job title: Software Engineer                                                                              
- • Salary band: USD 141,000 to USD 176,000 a year (middle 50% of 13 employer-disclosed salaries; median USD  
-   169,000). Confidence: low (13 postings; covers 13 of 135 (partial)).                                      
- • Lead the job description with: Java, Python, .NET, C++, Agile (named in 35 of 135 postings (medium        
-   confidence); left out, named by one employer only: Elasticsearch, Appian, Lucene, Angular)                
+Suggestions drawn from the figures above, for you to judge: not market facts.                                
+
+ • Suggested job title: Software Engineer                                                                    
+ • Suggested salary band: USD 109,000 to USD 155,000 a year (middle 50% of 23 employer-disclosed salaries;   
+   median USD 130,000). Confidence: low (23 salary-covered postings of the 136 relevant (partial)).          
+ • Top skills to prioritise: Java, Python, machine learning, C++, React (named in 45 of the 136 relevant     
+   postings (medium confidence); left out, named by one employer only: DevOps, back-end)                     
 
 Run notes                                                                                                    
+
+Data: Live: the Adzuna API, searched on 2026-12-14.                                                          
 
 Questions asked                                                                                              
 
@@ -734,14 +168,27 @@ Questions asked
 
 Searches                                                                                                     
 
- • Search 1: Texas (region), last 30 days, Adzuna API (live). Software Engineer: 150 of 1289 (564 in the last
-   7 days, Adzuna's count); Software Developer: skipped (target already reached). 150 new postings; 138      
+ • Search 1: Texas (region), last 30 days, Adzuna API (live). Software Engineer: 150 of 1,273 (568 in the    
+   last 7 days, Adzuna's count); Software Developer: skipped (target already reached). 150 new postings; 129 
    matching the titles so far.                                                                               
+
+Search expansions                                                                                            
+
+ • None: the search was not broadened.                                                                       
 
 Postings                                                                                                     
 
- • 150 fetched, 150 unique, 3 reposts left out; 147 read by the LLM (0 could not be read); 135 the same job; 
-   135 at the requested level (the evidence).                                                                
+ • Fetched: 150 — postings returned by the searches, before removing duplicates.                             
+ • Unique: 150 — no duplicates or reposts.                                                                   
+ • Read: 150 — unique postings the LLM read (0 could not be read).                                           
+ • Relevant (the evidence): 136 — postings read that are this job at the requested level; every figure in the
+   brief is about them.                                                                                      
+ • Employers: 55 — distinct employers among the relevant postings.                                           
+ • Salary-covered: 23 — relevant postings with an employer-disclosed salary.                                 
+ • Skill-covered: 45 — relevant postings that name a skill in the part of each ad Adzuna shows (up to 500    
+   characters).                                                                                              
+ • Listed (a separate count): 1,273 — ads Adzuna lists with Software Engineer in the title for the first     
+   search's 30 days, counted before duplicates were removed or any ad was read.                              
 
 Assumptions                                                                                                  
 
@@ -752,18 +199,18 @@ Assumptions
  • Texas means the state of Texas, United States                                                             
  • Search plan reviewed and approved by the user                                                             
 
-Notes                                                                                                        
+Limitations and notes                                                                                        
 
  • Words by gemini-3.5-flash-lite; every number, confidence and the outlook label are Python's.              
  • Confidence: high from 30 postings, medium from 10, low below; one level lower when a finding covers under 
    half of the postings, includes a wider area, or 20% or more could not be read. The outlook is never above 
    medium: postings show demand, not how many candidates there are.                                          
- • Ages count back from the newest posting found (2026-12-13).                                               
- • Adzuna's salary estimates were ignored for 122 postings: only employer-disclosed salaries count, and they 
+ • Ages count back from the newest posting found (2026-12-14).                                               
+ • Adzuna's salary estimates were ignored for 113 postings: only employer-disclosed salaries count, and they 
    are assumed to be annual.                                                                                 
- • 3 skills the LLM named were not in the posting text and were dropped.                                     
+ • 1 skills the LLM named were not in the posting text and were dropped.                                     
 
-Audit: 128 figures recomputed from the postings behind them: all match.                                      
+Audit: 132 figures recomputed from the postings behind them: all match.                                      
 
 Appendix: the postings behind this brief                                                                     
 
@@ -771,454 +218,511 @@ Jobs by Adzuna: every posting comes from the Adzuna API. Only the title, employe
 and a link are shown here. Insights: the numbered insights that rest on each posting.                        
 
                                                                                                              
- Ref   Posted      Title              Employer           Place              Disclosed pay     Insights  Link 
+ Ref   Posted      Title             Employer          Place              Disclosed pay     Insights    Link 
  ─────────────────────────────────────────────────────────────────────────────────────────────────────────── 
- E1    2026-12-13  Principal          Oracle             Tarrytown, Travis                    1, 2      ad   
-                   Application                           County                                              
-                   Software Engineer                                                                         
-                   (IC4) - Clinical                                                                          
-                   AI Product,                                                                               
-                   Oracle Health                                                                             
- E2    2026-12-13  Intern Conversion  Oracle             Tarrytown, Travis                    1, 2      ad   
-                   - Application                         County                                              
-                   Software Engineer                                                                         
- E3    2026-12-13  Intern Conversion  Oracle             Tarrytown, Travis                    1, 2      ad   
-                   - Platform                            County                                              
-                   Software Engineer                                                                         
- E4    2026-12-13  Principal          Oracle             Tarrytown, Travis                    1, 2      ad   
-                   Platform Software                     County                                              
-                   Engineer                                                                                  
- E5    2026-12-13  Senior Software    Keurig Dr Pepper   Frisco, Collin                       1         ad   
-                   Engineer                              County                                              
- E6    2026-12-13  Senior Software    Keurig Dr Pepper   Frisco, Collin                       1         ad   
-                   Engineer, Fleet                       County                                              
-                   Technology                                                                                
- E7    2026-12-13  Appian Architect   Deloitte           Fort Worth,                          1, 2, 5   ad   
-                   - Software                            Tarrant County                                      
-                   Engineer                                                                                  
- E8    2026-12-13  Appian Architect   Deloitte           Highland Park,                       1, 2, 5   ad   
-                   - Software                            Dallas                                              
-                   Engineer                                                                                  
- E9    2026-12-13  Appian Architect   Deloitte           Tarrytown, Travis                    1, 2, 5   ad   
-                   - Software                            County                                              
-                   Engineer                                                                                  
- E10   2026-12-13  Agentic Delivery   Deloitte           Highland Park,                       1, 2      ad   
-                   Software Engineer                     Dallas                                              
-                   III                                                                                       
- E11   2026-12-13  Agentic Delivery   Deloitte           San Antonio,                         1, 2      ad   
-                   Software Engineer                     Bexar County                                        
-                   III                                                                                       
- E12   2026-12-13  Agentic Delivery   Deloitte           Roanoke, Denton                      1, 2      ad   
-                   Software Engineer                     County                                              
-                   III                                                                                       
- E13   2026-12-13  Mobile Developer   Deloitte           Tarrytown, Travis                    1, 2      ad   
-                   - Manager -                           County                                              
-                   Project, Lead                                                                             
-                   Software Engineer                                                                         
-                   II                                                                                        
- E14   2026-12-13  Mobile Developer   Deloitte           San Antonio,                         1, 2      ad   
-                   - Manager -                           Bexar County                                        
-                   Project, Lead                                                                             
-                   Software Engineer                                                                         
-                   II                                                                                        
- E15   2026-12-13  Lead Appian        Deloitte           Roanoke, Denton                      1, 2, 5   ad   
-                   Software Engineer                     County                                              
- E16   2026-12-13  Sr. Software       CrowdStrike        Tarrytown, Travis                    1         ad   
-                   Engineer, MarTech                     County                                              
-                   (Remote)                                                                                  
- E17   2026-12-13  Angular UI/Java    Accenture          Irving, Dallas                       1, 5      ad   
-                   Software Engineer                                                                         
-                   6501062                                                                                   
- E18   2026-12-13  Angular UI/Java    Accenture          Old Sixth Ward,                      1, 5      ad   
-                   Software Engineer                     Houston                                             
-                   6501062                                                                                   
- E19   2026-12-13  Angular UI/Java    Accenture          Tarrytown, Travis                    1, 5      ad   
-                   Software Engineer                     County                                              
-                   6501062                                                                                   
- E20   2026-12-13  Sr. Software       Cisco              Plano, Collin      USD 139,000 -     1, 4      ad   
-                   Engineer                              County             USD 204,000                      
- E21   2026-12-13  Senior Software    Rocket Lab         Pasadena, Harris   USD 150,000 -     1, 4      ad   
-                   Engineer II                           County             USD 202,000                      
- E22   2026-12-13  Senior AI/ML       CVS Health         Irving, Dallas     USD 93,000 - USD  1, 4      ad   
-                   Software Engineer                                        185,000                          
- E23   2026-12-13  Associate          Fortive            Balcones, Travis                     1         ad   
-                   Software Engineer                     County                                              
- E24   2026-12-13  Engineer/Sr        American Airlines  Fort Worth,                          1         ad   
-                   Engineer, IT       Inc                Tarrant County                                      
+ E1    2026-12-14  Junior Software   SynergisticIT     Austin, Travis     USD 82,000 - USD  1, 2, 3     ad   
+                   Engineer                            County             136,000                            
+                   (Microservices)…                                                                          
+                   Machine Learning                                                                          
+                   Engineer –                                                                                
+                   Remote                                                                                    
+ E2    2026-12-14  Senior Java       Pinnacle          Euless, Tarrant    USD 114,000 -     1, 2, 3, 4  ad   
+                   Software          Technical         County             USD 125,000                        
+                   Engineer –        Resources                                                               
+                   Kafka, MongoDB,                                                                           
+                   Kubernetes &                                                                              
+                   Azure                                                                                     
+ E3    2026-12-14  Junior Data       SynergisticIT     Crestwood,         USD 82,000 - USD  1, 2, 3, 4  ad   
+                   Warehouse                           Houston            136,000                            
+                   Developer/Junior                                                                          
                    Software                                                                                  
- E25   2026-12-13  Principal AI &     AT&T               Dallas, Texas                        1         ad   
-                   Agentic Software                                                                          
+                   Engineer –                                                                                
+                   Remote                                                                                    
+ E4    2026-12-13  Lead Software     JPMorgan Chase    Galena Park,                         1, 2, 4     ad   
+                   Engineer - Java   Bank, N.A.        Harris County                                         
+                   - Equities                                                                                
+ E5    2026-12-13  Associate         Maximus           Lubbock, Lubbock   USD 72,000 - USD  1, 2, 3     ad   
+                   Engineer,                           County             108,000                            
+                   Software                                                                                  
+                   Engineering                                                                               
+ E6    2026-12-13  Associate         Maximus           Galena Park,       USD 72,000 - USD  1, 2, 3     ad   
+                   Engineer,                           Harris County      108,000                            
+                   Software                                                                                  
+                   Engineering                                                                               
+ E7    2026-12-13  Associate         Maximus           Highland Park,     USD 72,000 - USD  1, 2, 3     ad   
+                   Engineer,                           Dallas             108,000                            
+                   Software                                                                                  
+                   Engineering                                                                               
+ E8    2026-12-13  Associate         Maximus           San Antonio,       USD 72,000 - USD  1, 2, 3     ad   
+                   Engineer,                           Bexar County       108,000                            
+                   Software                                                                                  
+                   Engineering                                                                               
+ E9    2026-12-13  Senior Software   Maximus           Galena Park,       USD 120,000 -     1, 2, 3     ad   
+                   Engineering                         Harris County      USD 200,000                        
+                   Manager                                                                                   
+ E10   2026-12-13  Lead Software     JPMorgan Chase    Plano, Collin                        1, 2, 4     ad   
+                   Engineer -        Bank, N.A.        County                                                
+                   Python/Django                                                                             
+ E11   2026-12-13  Software          JPMorgan Chase    Plano, Collin                        1, 2, 4     ad   
+                   Engineer III -    Bank, N.A.        County                                                
+                   Python/Java/Dja…                                                                          
+ E12   2026-12-13  Full Stack        Pinnacle          Village, Dallas    USD 135,000 -     1, 3, 4     ad   
+                   Software          Technical                            USD 146,000                        
+                   Engineer –        Resources                                                               
+                   Python, React &                                                                           
+                   AWS                                                                                       
+ E13   2026-12-13  Senior Full       Pinnacle          Euless, Tarrant    USD 104,000 -     1, 2, 3, 4  ad   
+                   Stack Software    Technical         County             USD 114,000                        
+                   Engineer –        Resources                                                               
+                   Java/Spring Boot                                                                          
+                   & Angular/React                                                                           
+ E14   2026-12-13  Senior CRM        Pinnacle          Euless, Tarrant    USD 135,000 -     1, 2, 3     ad   
+                   Software          Technical         County             USD 146,000                        
+                   Engineer –        Resources                                                               
+                   Siebel /                                                                                  
+                   Dynamics 365                                                                              
+ E15   2026-12-13  Software          Pinnacle          Prestonwood,       USD 156,000 -     1, 2, 3, 4  ad   
+                   Engineer-Other -  Technical         Collin County      USD 166,000                        
+                   Advanced          Resources                                                               
+ E16   2026-12-13  Senior Software   Pinnacle          Euless, Tarrant    USD 125,000 -     1, 2, 3     ad   
+                   Engineer –        Technical         County             USD 135,000                        
+                   Agentic AI        Resources                                                               
+                   Platform                                                                                  
+ E17   2026-12-13  Senior Software   Pinnacle          Eden, Concho       USD 104,000 -     1, 2, 3     ad   
+                   Engineer- Ab      Technical         County             USD 112,000                        
+                   Initio Developer  Resources                                                               
+ E18   2026-12-13  Software          Pinnacle          Prestonwood,       USD 135,000 -     1, 3        ad   
+                   Engineer-Other -  Technical         Collin County      USD 156,000                        
+                   Advanced          Resources                                                               
+ E19   2026-12-13  Software          Genesis10         Prestonwood,                         1           ad   
+                   Engineer                            Collin County                                         
+ E20   2026-12-13  Software          Pinnacle          Crestwood,                           1, 2, 4     ad   
+                   Engineer-Other -  Technical         Houston                                               
+                   Advanced          Resources                                                               
+ E21   2026-12-13  Software          BC Forward        Spring, Harris     USD 102,000 -     1, 3        ad   
+                   Applications                        County             USD 123,000                        
                    Engineer                                                                                  
- E26   2026-12-13  Embedded Software  Lockheed Martin    Grand Prairie,                       1         ad   
-                   Engineer Sr Stf -                     Dallas                                              
-                   E5                                                                                        
- E27   2026-12-13  Senior Platform    Oracle             Austin, Travis                       1         ad   
-                   Software Engineer  Corporation        County                                              
- E28   2026-12-13  Real-Time          Boeing             Richardson,                          1         ad   
-                   Software Engineer                     Dallas                                              
-                   - Simulation                                                                              
-                   (Associate or                                                                             
-                   Experienced)                                                                              
- E29   2026-12-13  Senior Software    NVIDIA             Austin, Travis                       1         ad   
-                   Engineer, AI                          County                                              
-                   Compute                                                                                   
-                   Scheduling                                                                                
- E30   2026-12-13  Staff Software     Google             Sunnyvale, Dallas                    1         ad   
-                   Engineer,                                                                                 
-                   Infrastructure,                                                                           
-                   Google Cloud AI                                                                           
- E31   2026-12-13  Software           MLB                Crestwood,                           1         ad   
-                   Engineer,                             Houston                                             
-                   Baseball                                                                                  
-                   Solutions                                                                                 
- E32   2026-12-13  Software           Amazon             Austin, Travis     USD 144,000 -     1, 4      ad   
-                   Development                           County             USD 194,000                      
-                   Engineer II,                                                                              
-                   Amazon Flex, Last                                                                         
-                   Mile - UTX                                                                                
- E33   2026-12-13  Software Engineer  FCCU Career        Copperfield,                         1, 5      ad   
-                   III                                   Houston                                             
- E34   2026-12-13  Senior Software    Cloudera           Austin, Travis                       1         ad   
-                   Engineer-Full                         County                                              
-                   Stack                                                                                     
- E35   2026-12-13  Software           Apple              Mc Neil, Travis                      1         ad   
-                   Engineer:                             County                                              
-                   DevOps/Automation                                                                         
+ E22   2026-12-13  Sr. Software      Drevol            Coppell, Dallas                      1, 2, 4     ad   
+                   Engineer (C++)                                                                            
+ E23   2026-12-13  Senior Embedded   Russ Hadick &     Mount Sharp, Hays  USD 130,000 -     1, 2, 3, 4  ad   
+                   Software          Associates        County             USD 190,000                        
                    Engineer                                                                                  
- E36   2026-12-13  Senior Full Stack  INFINITE CHOICE    University Park,                     1         ad   
-                   Software Engineer                     Dallas                                              
- E37   2026-12-13  Software Engineer  JPMorganChase      Plano, Collin                        1, 5      ad   
-                   III -                                 County                                              
-                   Python/Java/Djan…                                                                         
- E38   2026-12-13  Software           Neuralink          Austin, Travis     USD 138,000 -     1, 4      ad   
-                   Engineer,                             County             USD 200,000                      
-                   Infrastructure                                                                            
- E39   2026-12-13  Full-Stack         Jobot              Bedford, Tarrant   USD 140,000 -     1, 4      ad   
-                   Software Engineer                     County             USD 155,000                      
- E40   2026-12-13  Staff Software     FINRA              Plano, Collin      USD 101,000 -     1, 4      ad   
-                   Engineer                              County             USD 180,000                      
- E41   2026-12-13  Lead Software      JPMorganChase      Plano, Collin                        1         ad   
-                   Engineer                              County                                              
- E42   2026-12-13  Hybrid Senior      GD Information     Arlington,         USD 187,000 -     1, 4      ad   
-                   Full Stack         Technology         Tarrant County     USD 207,000                      
-                   Software Engineer                                                                         
- E43   2026-12-13  Automation         Blue Origin        Central, Angelina                    1         ad   
-                   Software Engineer                     County                                              
-                   III, Solar                                                                                
-                   Operations                                                                                
- E44   2026-12-13  Software Engineer  Apple              Mc Neil, Travis                      1         ad   
-                   Security Server                       County                                              
-                   Applications,                                                                             
-                   Enterprise                                                                                
+ E24   2026-12-13  NASA Space        CACI              Trammells, Harris                    1           ad   
+                   Reactor-1         International,    County                                                
+                   Freedom Software  Inc.                                                                    
+                   Systems Engineer                                                                          
+ E25   2026-12-13  Principal         Oracle            Tarrytown, Travis                    1, 2        ad   
+                   Application                         County                                                
+                   Software                                                                                  
+                   Engineer (IC4) -                                                                          
+                   Clinical AI                                                                               
+                   Product, Oracle                                                                           
+                   Health                                                                                    
+ E26   2026-12-13  Manager,          Oracle            Tarrytown, Travis                    1, 2        ad   
+                   Platform                            County                                                
+                   Software                                                                                  
+                   Engineering                                                                               
+ E27   2026-12-13  Intern            Oracle            Tarrytown, Travis                    1, 2        ad   
+                   Conversion -                        County                                                
+                   Application                                                                               
+                   Software                                                                                  
+                   Engineer                                                                                  
+ E28   2026-12-13  Intern            Oracle            Tarrytown, Travis                    1, 2        ad   
+                   Conversion -                        County                                                
+                   Platform                                                                                  
+                   Software                                                                                  
+                   Engineer                                                                                  
+ E29   2026-12-13  Principal         Oracle            Tarrytown, Travis                    1, 2        ad   
+                   Platform                            County                                                
+                   Software                                                                                  
+                   Engineer                                                                                  
+ E30   2026-12-13  Senior Software   Keurig Dr Pepper  Frisco, Collin                       1, 2        ad   
+                   Engineer                            County                                                
+ E31   2026-12-13  Senior Software   Keurig Dr Pepper  Frisco, Collin                       1, 2        ad   
+                   Engineer, Fleet                     County                                                
                    Technology                                                                                
-                   Services                                                                                  
- E45   2026-12-07  Senior Software    Elastic            Trammells, Harris                    1, 2      ad   
-                   Engineer -                            County                                              
+ E32   2026-12-13  Agentic Delivery  Deloitte          Tarrytown, Travis                    1, 2        ad   
+                   Software                            County                                                
+                   Engineer III                                                                              
+ E33   2026-12-13  Appian Architect  Deloitte          San Antonio,                         1           ad   
+                   - Software                          Bexar County                                          
+                   Engineer                                                                                  
+ E34   2026-12-13  Appian Architect  Deloitte          Roanoke, Denton                      1           ad   
+                   - Software                          County                                                
+                   Engineer                                                                                  
+ E35   2026-12-13  Appian Architect  Deloitte          Fort Worth,                          1           ad   
+                   - Software                          Tarrant County                                        
+                   Engineer                                                                                  
+ E36   2026-12-13  Appian Architect  Deloitte          Highland Park,                       1           ad   
+                   - Software                          Dallas                                                
+                   Engineer                                                                                  
+ E37   2026-12-13  Agentic Delivery  Deloitte          Fort Worth,                          1, 2        ad   
+                   Software                            Tarrant County                                        
+                   Engineer III                                                                              
+ E38   2026-12-13  Appian Architect  Deloitte          Tarrytown, Travis                    1           ad   
+                   - Software                          County                                                
+                   Engineer                                                                                  
+ E39   2026-12-13  Agentic Delivery  Deloitte          Highland Park,                       1, 2        ad   
+                   Software                            Dallas                                                
+                   Engineer III                                                                              
+ E40   2026-12-13  Agentic Delivery  Deloitte          Old Sixth Ward,                      1, 2        ad   
+                   Software                            Houston                                               
+                   Engineer III                                                                              
+ E41   2026-12-13  Agentic Delivery  Deloitte          San Antonio,                         1, 2        ad   
+                   Software                            Bexar County                                          
+                   Engineer III                                                                              
+ E42   2026-12-13  Appian Architect  Deloitte          Old Sixth Ward,                      1           ad   
+                   - Software                          Houston                                               
+                   Engineer                                                                                  
+ E43   2026-12-13  Agentic Delivery  Deloitte          Roanoke, Denton                      1, 2        ad   
+                   Software                            County                                                
+                   Engineer III                                                                              
+ E44   2026-12-08  Software          Lockheed Martin   Fort Worth,                          1, 2        ad   
+                   Engineer - Level                    Tarrant County                                        
+                   2                                                                                         
+ E45   2026-12-08  Lead Software     JPMorgan Chase    Old Sixth Ward,                      1, 2        ad   
+                   Engineer -                          Houston                                               
+                   Market Risk Tech                                                                          
+ E46   2026-12-08  Director of       JPMorgan Chase    Plano, Collin                        1, 2        ad   
+                   Software                            County                                                
+                   Engineering                                                                               
+ E47   2026-12-08  Sr Manager of     JPMorgan Chase    Plano, Collin                        1, 2        ad   
+                   Software                            County                                                
+                   Engineering-                                                                              
+                   Optical                                                                                   
+                   Networking                                                                                
+ E48   2026-12-08  Lead Software     JPMorgan Chase    Old Sixth Ward,                      1, 2, 4     ad   
+                   Engineer -                          Houston                                               
+                   Java/Full                                                                                 
+                   Stack/React/Clo…                                                                          
+ E49   2026-12-08  Senior Lead       JPMorgan Chase    Plano, Collin                        1, 2        ad   
+                   Software                            County                                                
+                   Engineer -                                                                                
+                   Design Authority                                                                          
+ E50   2026-12-08  Software          Indeed            Tarrytown, Travis                    1, 2        ad   
+                   Engineer II                         County                                                
+ E51   2026-12-08  Software          Meta              Tarrytown, Travis                    1, 2        ad   
+                   Engineer                            County                                                
+                   (Leadership) -                                                                            
+                   Infrastructure                                                                            
+ E52   2026-12-08  Sr Software       Evolent           Tarrytown, Travis                    1, 2        ad   
+                   Engineer                            County                                                
+ E53   2026-12-08  Architect         Housecall Pro     Highland Park,                       1, 2        ad   
+                   Software                            Dallas                                                
+                   Engineer                                                                                  
+ E54   2026-12-08  Architect         Housecall Pro     Bee Cave, Travis                     1, 2        ad   
+                   Software                            County                                                
+                   Engineer                                                                                  
+ E55   2026-12-08  Senior Manager,   Charles Schwab    Bee Cave, Travis                     1, 2        ad   
+                   Software                            County                                                
+                   Development &                                                                             
+                   Engineering Lead                                                                          
+                   (PL)                                                                                      
+ E56   2026-12-08  Senior Staff      Housecall Pro     Trammells, Harris                    1, 2        ad   
+                   Software                            County                                                
+                   Engineer                                                                                  
+ E57   2026-12-08  Senior Staff      Housecall Pro     Highland Park,                       1, 2        ad   
+                   Software                            Dallas                                                
+                   Engineer                                                                                  
+ E58   2026-12-08  Senior Staff      Housecall Pro     Bee Cave, Travis                     1, 2        ad   
+                   Software                            County                                                
+                   Engineer                                                                                  
+ E59   2026-12-08  Architect         Housecall Pro     Trammells, Harris                    1, 2        ad   
+                   Software                            County                                                
+                   Engineer                                                                                  
+ E60   2026-12-08  Principal         R Systems, Inc.   Highland Park,                       1, 2, 4     ad   
+                   Software                            Dallas                                                
+                   Engineer –                                                                                
+                   (Python, SQL,                                                                             
+                   ETL/ELT)                                                                                  
+ E61   2026-12-08  Sr Engineer,      T-Mobile USA,     Frisco, Collin                       1, 2        ad   
+                   Software, iOS     Inc.              County                                                
+ E62   2026-12-08  Lead Software     JPMorganChase     Houston, Harris                      1, 2, 4     ad   
+                   Engineer -                          County                                                
+                   Java/Full                                                                                 
+                   Stack/React/Clo…                                                                          
+ E63   2026-12-08  GRADUATE          Southwest         San Antonio,                         1, 2, 4     ad   
+                   STUDENT-R&D -     Research          Bexar County                                          
+                   STUDENT ANALYST   Institute                                                               
+                   - STUDENT                                                                                 
+                   ENGINEER -                                                                                
+                   Computer Vision                                                                           
+                   Software Student                                                                          
+ E64   2026-12-08  Principal         Jobot             Austin, Travis     USD 175,000 -     1, 2, 3, 4  ad   
+                   Software                            County             USD 225,000                        
+                   Engineer                                                                                  
+ E65   2026-12-08  Early Career      CACI              Trammells, Harris                    1, 2        ad   
+                   NASA Spacecraft   International,    County                                                
+                   Flight Software   Inc.                                                                    
+                   Development                                                                               
+                   Engineer                                                                                  
+ E66   2026-12-08  Senior Software   DTN               Dallas, Texas                        1, 2        ad   
+                   Engineer - Full                                                                           
+                   Stack                                                                                     
+ E67   2026-12-08  Software          DataAnnotation    Arlington,                           1, 4        ad   
+                   Engineer                            Tarrant County                                        
+                   (part-time work                                                                           
+                   from home) - AI                                                                           
+                   Trainer                                                                                   
+ E68   2026-12-07  Software          Baker Hughes      Houston, Harris                      1           ad   
+                   Engineer                            County                                                
+ E69   2026-12-07  Senior            Baker Hughes      Houston, Harris                      1, 2        ad   
+                   Specialist -                        County                                                
+                   Software                                                                                  
+                   Engineering                                                                               
+ E70   2026-12-07  Lead Software     JPMorgan Chase    Plano, Collin                        1, 2, 4     ad   
+                   Engineer - Java,  Bank, N.A.        County                                                
+                   AWS, AI, ML                                                                               
+ E71   2026-12-07  Wireless          SIGNin Solutions  Bee Cave, Travis                     1, 4        ad   
+                   Software          Inc.              County                                                
+                   Engineer                                                                                  
+ E72   2026-12-07  Software          Actalent          Richardson,                          1           ad   
+                   Engineer                            Dallas                                                
+ E73   2026-12-07  Senior Software   Elastic           Bee Cave, Travis                     1, 2        ad   
+                   Engineer -                          County                                                
                    Performance                                                                               
                    Tuning                                                                                    
- E46   2026-12-07  Senior Software    Elastic            Bee Cave, Travis                     1, 2      ad   
-                   Engineer - Vector                     County                                              
-                   Search                                                                                    
- E47   2026-12-07  Principal          Elastic            Trammells, Harris                    1, 2      ad   
-                   Software Engineer                     County                                              
-                   I - CI/CD -                                                                               
-                   Platform                                                                                  
-                   Engineering                                                                               
-                   Productivity                                                                              
- E48   2026-12-07  Senior Software    Elastic            Trammells, Harris                    1, 2      ad   
-                   Engineer - Query                      County                                              
-                   Engine, Database                                                                          
-                   Internals                                                                                 
- E49   2026-12-07  Principal          Elastic            Bee Cave, Travis                     1, 2      ad   
-                   Software Engineer                     County                                              
-                   - Vector Search                                                                           
- E50   2026-12-07  Senior Software    Elastic            Highland Park,                       1, 2      ad   
-                   Engineer - Vector                     Dallas                                              
-                   Search                                                                                    
- E51   2026-12-07  Senior Software    Elastic            Highland Park,                       1, 2      ad   
-                   Engineer - Query                      Dallas                                              
-                   Engine, Database                                                                          
-                   Internals                                                                                 
- E52   2026-12-07  Principal          Elastic            Bee Cave, Travis                     1, 2      ad   
-                   Software Engineer                     County                                              
-                   - Search Infra                                                                            
- E53   2026-12-07  Senior Software    Elastic            Bee Cave, Travis                     1, 2      ad   
-                   Engineer - Query                      County                                              
-                   Engine, Database                                                                          
-                   Internals                                                                                 
- E54   2026-12-07  Senior Software    Elastic            Trammells, Harris                    1, 2      ad   
-                   Engineer -                            County                                              
-                   Serverless -                                                                              
-                   Platform Control                                                                          
-                   Plane                                                                                     
- E55   2026-12-07  Senior Software    Elastic            Trammells, Harris                    1, 2      ad   
-                   Engineer - IAM -                      County                                              
-                   Control Plane -                                                                           
-                   Platform                                                                                  
- E56   2026-12-07  Principal          Elastic            Trammells, Harris                    1, 2      ad   
-                   Software Engineer                     County                                              
-                   - Storage Engine                                                                          
- E57   2026-12-07  Senior Software    Elastic            Bee Cave, Travis                     1, 2      ad   
-                   Engineer - IAM -                      County                                              
-                   Control Plane -                                                                           
-                   Platform                                                                                  
- E58   2026-12-07  Principal          Elastic            Highland Park,                       1, 2      ad   
-                   Software Engineer                     Dallas                                              
-                   I - CI/CD -                                                                               
-                   Platform                                                                                  
-                   Engineering                                                                               
-                   Productivity                                                                              
- E59   2026-12-07  Senior Software    Elastic            Highland Park,                       1, 2      ad   
-                   Engineer - IAM -                      Dallas                                              
-                   Control Plane -                                                                           
-                   Platform                                                                                  
- E60   2026-12-07  Senior Software    Elastic            Highland Park,                       1, 2      ad   
-                   Engineer -                            Dallas                                              
+ E74   2026-12-07  Senior Software   Elastic           Trammells, Harris                    1, 2        ad   
+                   Engineer -                          County                                                
                    Performance                                                                               
                    Tuning                                                                                    
- E61   2026-12-07  Principal          Elastic            Bee Cave, Travis                     1, 2      ad   
-                   Software Engineer                     County                                              
-                   I - CI/CD -                                                                               
-                   Platform                                                                                  
+ E75   2026-12-07  Senior Software   Elastic           Bee Cave, Travis                     1, 2        ad   
+                   Engineer -                          County                                                
+                   Vector Search                                                                             
+ E76   2026-12-07  Principal         Elastic           Trammells, Harris                    1, 2        ad   
+                   Software                            County                                                
+                   Engineer I -                                                                              
+                   Platform Billing                                                                          
+                   Core                                                                                      
+ E77   2026-12-07  Principal         Elastic           Trammells, Harris                    1, 2        ad   
+                   Software                            County                                                
+                   Engineer I -                                                                              
+                   CI/CD - Platform                                                                          
                    Engineering                                                                               
                    Productivity                                                                              
- E62   2026-12-07  Principal          Elastic            Highland Park,                       1, 2      ad   
-                   Software Engineer                     Dallas                                              
-                   - Storage Engine                                                                          
- E63   2026-12-07  Senior Software    Qualia             Bee Cave, Travis                     1         ad   
-                   Engineer II,                          County                                              
-                   Cloud Security                                                                            
- E64   2026-12-07  Senior Software    Elastic            Trammells, Harris                    1, 2, 5   ad   
-                   Engineer - Vector                     County                                              
-                   Search                                                                                    
- E65   2026-12-07  Senior Software    Elastic            Highland Park,                       1, 2      ad   
-                   Engineer -                            Dallas                                              
-                   Serverless -                                                                              
-                   Platform Control                                                                          
-                   Plane                                                                                     
- E66   2026-12-07  Senior Software    Elastic            Bee Cave, Travis                     1, 2      ad   
-                   Engineer -                            County                                              
-                   Serverless -                                                                              
-                   Platform Control                                                                          
-                   Plane                                                                                     
- E67   2026-12-07  Senior Software    Elastic            Trammells, Harris                    1, 2      ad   
-                   Engineer -                            County                                              
+ E78   2026-12-07  Senior Software   Elastic           Highland Park,                       1, 2        ad   
+                   Engineer -                          Dallas                                                
                    Storage Engine,                                                                           
                    Database                                                                                  
                    Internals                                                                                 
- E68   2026-12-07  Principal          Elastic            Highland Park,                       1, 2      ad   
-                   Software Engineer                     Dallas                                              
-                   - Performance                                                                             
+ E79   2026-12-07  Senior Software   Elastic           Bee Cave, Travis                     1, 2        ad   
+                   Engineer -                          County                                                
+                   Storage Engine,                                                                           
+                   Database                                                                                  
+                   Internals                                                                                 
+ E80   2026-12-07  Principal         Elastic           Bee Cave, Travis                     1, 2        ad   
+                   Software                            County                                                
+                   Engineer I -                                                                              
+                   Platform Billing                                                                          
+                   Core                                                                                      
+ E81   2026-12-07  Senior Software   Elastic           Trammells, Harris                    1, 2        ad   
+                   Engineer - Query                    County                                                
+                   Engine, Database                                                                          
+                   Internals                                                                                 
+ E82   2026-12-07  Principal         Elastic           Bee Cave, Travis                     1, 2        ad   
+                   Software                            County                                                
+                   Engineer -                                                                                
+                   Vector Search                                                                             
+ E83   2026-12-07  Principal         Elastic           Bee Cave, Travis                     1, 2        ad   
+                   Software                            County                                                
+                   Engineer -                                                                                
+                   Performance                                                                               
                    Tuning                                                                                    
- E69   2026-12-07  Principal          Elastic            Highland Park,                       1, 2, 5   ad   
-                   Software Engineer                     Dallas                                              
-                   - Search Infra                                                                            
- E70   2026-12-07  Principal          Elastic            Trammells, Harris                    1, 2, 5   ad   
-                   Software Engineer                     County                                              
-                   - Vector Search                                                                           
- E71   2026-12-07  Principal          Elastic            Bee Cave, Travis                     1, 2      ad   
-                   Software Engineer                     County                                              
-                   - Storage Engine                                                                          
- E72   2026-12-07  Principal          Elastic            Highland Park,                       1, 2      ad   
-                   Software Engineer                     Dallas                                              
-                   I - Platform                                                                              
-                   Billing Core                                                                              
- E73   2026-12-07  Principal          Elastic            Highland Park,                       1, 2, 5   ad   
-                   Software Engineer                     Dallas                                              
-                   - Vector Search                                                                           
- E74   2026-12-07  Principal          Elastic            Trammells, Harris                    1, 2      ad   
-                   Software Engineer                     County                                              
-                   - Performance                                                                             
+ E84   2026-12-07  Senior Software   Elastic           Highland Park,                       1, 2        ad   
+                   Engineer -                          Dallas                                                
+                   Vector Search                                                                             
+ E85   2026-12-07  Senior Software   Elastic           Highland Park,                       1, 2        ad   
+                   Engineer - Query                    Dallas                                                
+                   Engine, Database                                                                          
+                   Internals                                                                                 
+ E86   2026-12-07  Principal         Elastic           Bee Cave, Travis                     1, 2        ad   
+                   Software                            County                                                
+                   Engineer -                                                                                
+                   Search Infra                                                                              
+ E87   2026-12-07  Senior Software   Elastic           Bee Cave, Travis                     1, 2        ad   
+                   Engineer - Query                    County                                                
+                   Engine, Database                                                                          
+                   Internals                                                                                 
+ E88   2026-12-07  Senior Software   Elastic           Trammells, Harris                    1, 2        ad   
+                   Engineer -                          County                                                
+                   Serverless -                                                                              
+                   Platform Control                                                                          
+                   Plane                                                                                     
+ E89   2026-12-07  Senior Software   Elastic           Trammells, Harris                    1, 2        ad   
+                   Engineer - IAM -                    County                                                
+                   Control Plane -                                                                           
+                   Platform                                                                                  
+ E90   2026-12-07  Principal         Elastic           Trammells, Harris                    1, 2        ad   
+                   Software                            County                                                
+                   Engineer -                                                                                
+                   Storage Engine                                                                            
+ E91   2026-12-07  Senior Software   Elastic           Bee Cave, Travis                     1, 2        ad   
+                   Engineer - IAM -                    County                                                
+                   Control Plane -                                                                           
+                   Platform                                                                                  
+ E92   2026-12-07  Senior Software   Elastic           Highland Park,                       1, 2        ad   
+                   Engineer -                          Dallas                                                
+                   Performance                                                                               
                    Tuning                                                                                    
- E75   2026-12-07  Principal          Elastic            Trammells, Harris                    1, 2, 5   ad   
-                   Software Engineer                     County                                              
-                   - Search Infra                                                                            
- E76   2026-12-07  .NET/Python        ACS Consultancy    Fort Sam Houston,                    1, 5      ad   
-                   Software Engineer  Services, Inc.     Bexar County                                        
-                   - 3 Yrs Exp                                                                               
- E77   2026-12-06  Principal,         Cotality           Dallas, Texas                        1         ad   
-                   Software                                                                                  
-                   Development                                                                               
+ E93   2026-11-25  IOS SOFTWARE      Apple             Mc Neil, Travis                      1           ad   
+                   ENGINEER -                          County                                                
+                   System                                                                                    
+                   Experience                                                                                
+                   Widgets & Live                                                                            
+                   Activities                                                                                
+ E94   2026-11-25  Software          ComTec Solutions  Richardson,        USD 115,000 -     1, 2, 3     ad   
+                   Engineering Team                    Dallas             USD 135,000                        
+                   Lead                                                                                      
+ E95   2026-11-25  Software          Wyetech           San Antonio,       USD 102,000 -     1, 3        ad   
+                   Engineer                            Bexar County       USD 240,000                        
+ E96   2026-11-25  Software          JPMorganChase     Plano, Collin                        1, 2        ad   
+                   Engineer III -                      County                                                
+                   Agentic Data                                                                              
+                   Quality Platform                                                                          
+ E97   2026-11-25  Software          Fidelity          Westlake, Denton                     1           ad   
+                   Engineer                            County                                                
+ E98   2026-11-25  Software          Base Power        Austin, Travis                       1           ad   
+                   Engineer,         Company           County                                                
+                   Backend - Device                                                                          
+                   Analytics                                                                                 
+ E99   2026-11-25  Lead Software     JPMorganChase     Houston, Harris                      1, 2, 4     ad   
+                   Engineer -                          County                                                
+                   Python/React                                                                              
+ E100  2026-11-25  Software          Cadence Systems   Austin, Travis                       1, 2        ad   
+                   Engineering                         County                                                
+                   Intern - Circuit                                                                          
+                   Simulation                                                                                
+ E101  2026-11-25  Full Stack        DataAnnotation    Austin, Travis                       1, 4        ad   
+                   Software                            County                                                
                    Engineer                                                                                  
- E78   2026-12-06  Sr. Software       CDK                Austin, Travis                       1         ad   
-                   Engineer                              County                                              
- E79   2026-12-06  3D Software        Peterson           Plano, Collin                        1         ad   
-                   Engineer           Technology         County                                              
-                                      Partners                                                               
- E80   2026-12-06  Software Engineer  Deloitte           Old Sixth Ward,                      1, 2      ad   
-                   Manager                               Houston                                             
- E81   2026-12-06  Software Engineer  Deloitte           Tarrytown, Travis                    1, 2      ad   
-                   Manager                               County                                              
- E82   2026-12-06  Software Engineer  Deloitte           San Antonio,                         1, 2      ad   
-                   Manager                               Bexar County                                        
- E83   2026-12-06  Software Engineer  Deloitte           Roanoke, Denton                      1, 2      ad   
-                   Manager                               County                                              
- E84   2026-12-06  Software Engineer  Deloitte           Highland Park,                       1, 2      ad   
-                   Manager                               Dallas                                              
- E85   2026-12-06  Software Engineer  Deloitte           Fort Worth,                          1, 2      ad   
-                   Manager                               Tarrant County                                      
- E86   2026-12-06  Software Engineer  Coinbase           Tarrytown, Travis                    1         ad   
-                                                         County                                              
- E87   2026-12-06  Digital Android    Citigroup          Irving, Dallas                       1         ad   
-                   Software Engineer                                                                         
- E88   2026-12-06  Digital Senior     Citigroup          Irving, Dallas                       1         ad   
-                   Android Software                                                                          
-                   Engineer                                                                                  
- E89   2026-12-06  Digital Software   Citigroup          Irving, Dallas                       1         ad   
-                   Engineer Lead                                                                             
-                   Analyst Vice                                                                              
-                   President                                                                                 
- E90   2026-12-06  Early Career NASA  CACI               Old Sixth Ward,                      1         ad   
-                   Spacecraft Flight  International      Houston                                             
-                   Software                                                                                  
-                   Development                                                                               
-                   Engineer                                                                                  
- E91   2026-12-06  Advanced           York Spaces        Austin, Travis                       1         ad   
-                   Development and    Systems            County                                              
-                   Autonomy Software                                                                         
-                   Engineer                                                                                  
- E92   2026-12-06  Software Engineer  Wert Group         Austin, Travis                       1, 5      ad   
-                                                         County                                              
- E93   2026-12-06  Software Engineer  Craftbridge        Balcones, Travis                     1         ad   
-                                      Digital            County                                              
- E94   2026-12-06  Director,          Cotality           Dallas, Texas      USD 161,000 -     1, 4      ad   
-                   Software                                                 USD 210,000                      
-                   Engineering                                                                               
- E95   2026-11-25  Full Stack         DataAnnotation     Plano, Collin                        1         ad   
-                   Software Engineer                     County                                              
                    (part-time work                                                                           
                    from home) - AI                                                                           
                    Trainer                                                                                   
- E96   2026-11-25  Senior Software    Invicti Security   Austin, Travis                       1         ad   
-                   Engineer, Agentic                     County                                              
-                   AI                                                                                        
- E97   2026-11-25  Infrastructure     Bank of America    Plano, Collin      USD 108,000 -     1, 4      ad   
-                   Engineer Lead -                       County             USD 165,000                      
-                   NonStop Software                                                                          
+ E102  2026-11-25  Full Stack        DataAnnotation    El Paso, El Paso                     1, 4        ad   
+                   Software                            County                                                
                    Engineer                                                                                  
- E98   2026-11-25  Embedded Hardware  Oratomic           Pasadena, Harris   USD 200,000 -     1, 4      ad   
-                   & Software                            County             USD 350,000                      
-                   Engineer                                                                                  
- E99   2026-11-24  Assistant Vice     Bank of America    Plano, Collin                        1         ad   
-                   President;                            County                                              
-                   Software Engineer                                                                         
-                   III                                                                                       
- E100  2026-11-24  Lead Software      JPMorgan Chase     Galena Park,                         1, 5      ad   
-                   Engineer -         Bank, N.A.         Harris County                                       
-                   Java/Python/Cloud                                                                         
- E101  2026-11-24  Senior Associate,  Harris             Greenville, Hunt                     1         ad   
-                   Software           Corporation        County                                              
-                   Engineering                                                                               
- E102  2026-11-24  Senior             Harris             Greenville, Hunt                     1         ad   
-                   Specialist,        Corporation        County                                              
-                   Software                                                                                  
-                   Engineering                                                                               
- E103  2026-11-24  Data Software      DataAnnotation     Allen, Collin                        1         ad   
-                   Engineer                              County                                              
                    (part-time work                                                                           
                    from home) - AI                                                                           
                    Trainer                                                                                   
- E104  2026-11-24  Mobile Software    DataAnnotation     Sugar Land, Fort                     1         ad   
-                   Engineer (part                        Bend County                                         
-                   time work from                                                                            
-                   home) - AI                                                                                
+ E103  2026-11-25  Data Software     DataAnnotation    Spring, Harris                       1, 4        ad   
+                   Engineer                            County                                                
+                   (part-time work                                                                           
+                   from home) - AI                                                                           
                    Trainer                                                                                   
- E105  2026-11-24  Software Engineer  AGM Tech           Highland Park,                       1, 5      ad   
-                   Lead               Solutions, LLC     Dallas                                              
- E106  2026-11-24  Software Systems   MORI Associates    Houston, Harris                      1         ad   
-                   Engineer - Lunar                      County                                              
-                   Lander Program                                                                            
- E107  2026-11-24  Software           Source Code        Plano, Collin                        1         ad   
-                   Engineer- Core     Technologies LLC   County                                              
+ E104  2026-11-25  Senior Software   Invicti Security  Austin, Travis                       1, 2        ad   
+                   Engineer,                           County                                                
+                   Agentic AI                                                                                
+ E105  2026-11-25  Embedded          Oratomic          Pasadena, Harris   USD 200,000 -     1, 3        ad   
+                   Hardware &                          County             USD 350,000                        
+                   Software                                                                                  
+                   Engineer                                                                                  
+ E106  2026-11-24  Lead Software     JPMorgan Chase    Galena Park,                         1, 2        ad   
+                   Engineer -        Bank, N.A.        Harris County                                         
+                   Java/Python/Clo…                                                                          
+ E107  2026-11-24  Senior            Harris            Greenville, Hunt                     1, 2        ad   
+                   Associate,        Corporation       County                                                
+                   Software                                                                                  
+                   Engineering                                                                               
+ E108  2026-11-24  Senior            Harris            Greenville, Hunt                     1, 2        ad   
+                   Specialist,       Corporation       County                                                
+                   Software                                                                                  
+                   Engineering                                                                               
+ E109  2026-11-24  Software          AGM Tech          Highland Park,                       1, 2        ad   
+                   Engineer Lead     Solutions, LLC    Dallas                                                
+ E110  2026-11-24  Software          Source Code       Plano, Collin                        1, 2        ad   
+                   Engineer- Core    Technologies LLC  County                                                
                    Java- Advanced                                                                            
- E108  2026-11-24  Software Engineer  Career Soft        Plano, Collin                        1         ad   
-                                      Solutions Inc      County                                              
- E109  2026-11-24  Senior Software    Oracle             Tarrytown, Travis                    1, 2      ad   
-                   Developer |                           County                                              
+ E111  2026-11-24  Software          Career Soft       Plano, Collin                        1           ad   
+                   Engineer          Solutions Inc     County                                                
+ E112  2026-11-24  Senior Software   Oracle            Tarrytown, Travis                    1, 2        ad   
+                   Developer |                         County                                                
                    Oracle Database                                                                           
                    Platform                                                                                  
                    Engineering                                                                               
- E110  2026-11-24  Software Engineer  M. C. Dean         Tarrytown, Travis                    1         ad   
-                   4                                     County                                              
- E111  2026-11-24  Software Engineer  Kelly Services     Fort Worth,                          1, 5      ad   
-                   - Kotlin / Java                       Tarrant County                                      
- E112  2026-11-24  Lead Software      JPMorgan Chase     Old Sixth Ward,                      1, 5      ad   
-                   Engineer -                            Houston                                             
+ E113  2026-11-24  Software          M. C. Dean        Tarrytown, Travis                    1, 2        ad   
+                   Engineer 4                          County                                                
+ E114  2026-11-24  Software          Kelly Services    Fort Worth,                          1, 4        ad   
+                   Engineer -                          Tarrant County                                        
+                   Kotlin / Java                                                                             
+ E115  2026-11-24  Lead Software     JPMorgan Chase    Old Sixth Ward,                      1, 2, 4     ad   
+                   Engineer -                          Houston                                               
                    Python/React                                                                              
- E113  2026-11-24  Software Engineer  JPMorgan Chase     Old Sixth Ward,                      1         ad   
-                   III                                   Houston                                             
- E114  2026-11-24  Software Engineer  JPMorgan Chase     Plano, Collin                        1         ad   
-                   III - Agentic                         County                                              
-                   Data Quality                                                                              
-                   Platform                                                                                  
- E115  2026-11-24  Lead Software      JPMorgan Chase     Old Sixth Ward,                      1         ad   
-                   Engineer -                            Houston                                             
+ E116  2026-11-24  Software          JPMorgan Chase    Old Sixth Ward,                      1, 2        ad   
+                   Engineer III                        Houston                                               
+ E117  2026-11-24  Software          JPMorgan Chase    Plano, Collin                        1, 2        ad   
+                   Engineer III -                      County                                                
+                   Agentic Data                                                                              
+                   Quality Platform                                                                          
+ E118  2026-11-24  Lead Software     JPMorgan Chase    Old Sixth Ward,                      1, 2        ad   
+                   Engineer -                          Houston                                               
                    Developer                                                                                 
                    Platform (SCM)                                                                            
- E116  2026-11-24  Software           Cisco              Tarrytown, Travis                    1, 5      ad   
-                   Engineering                           County                                              
+ E119  2026-11-24  Software          Cisco             Tarrytown, Travis                    1, 2, 4     ad   
+                   Engineering                         County                                                
                    Technical Leader                                                                          
- E117  2026-11-24  Technical Lead,    Cisco              Tarrytown, Travis                    1         ad   
-                   AI-Native                             County                                              
+ E120  2026-11-24  Technical Lead,   Cisco             Tarrytown, Travis                    1, 2        ad   
+                   AI-Native                           County                                                
                    Software                                                                                  
                    Engineering                                                                               
                    (hybrid) -                                                                                
                    2025652                                                                                   
- E118  2026-11-24  AI Native          Accenture          Old Sixth Ward,                      1         ad   
-                   Software Engineer                     Houston                                             
-                   - Americas Market                                                                         
- E119  2026-11-24  AI Native          Accenture          Tarrytown, Travis                    1         ad   
-                   Software Engineer                     County                                              
-                   - Americas Market                                                                         
- E120  2026-11-24  AI Native          Accenture          Irving, Dallas                       1         ad   
-                   Software Engineer                                                                         
-                   - Americas Market                                                                         
- E121  2026-11-24  Senior Software    Lynx Software      Houston, Harris                      1         ad   
-                   Engineer           Technologies       County                                              
- E122  2026-11-24  Software Engineer  JPMorganChase      Houston, Harris                      1         ad   
-                   III                                   County                                              
- E123  2026-11-24  AI Software        Yoh - A Day &      Plano, Collin                        1         ad   
-                   Engineer-Reliabi…  Zimmerman Company  County                                              
- E124  2026-11-23  Senior Software    Lynx Software      Crestwood,         USD 124,000 -     1, 4      ad   
-                   Engineer           Technologies,      Houston            USD 175,000                      
-                                      Inc.                                                                   
- E125  2026-11-23  Software Engineer  Motion             Fort Worth,                          1, 5      ad   
-                   - Kotlin / Java    Recruitment        Tarrant County                                      
-                                      Partners, LLC                                                          
- E126  2026-11-23  Principal          NVIDIA             Austin, Travis                       1         ad   
-                   Software                              County                                              
+ E121  2026-11-24  AI Native         Accenture         Old Sixth Ward,                      1           ad   
+                   Software                            Houston                                               
+                   Engineer -                                                                                
+                   Americas Market                                                                           
+ E122  2026-11-24  AI Native         Accenture         Tarrytown, Travis                    1           ad   
+                   Software                            County                                                
+                   Engineer -                                                                                
+                   Americas Market                                                                           
+ E123  2026-11-24  AI Native         Accenture         Irving, Dallas                       1           ad   
+                   Software                                                                                  
+                   Engineer -                                                                                
+                   Americas Market                                                                           
+ E124  2026-11-24  Senior Software   Lynx Software     Houston, Harris                      1, 2, 4     ad   
+                   Engineer          Technologies      County                                                
+ E125  2026-11-24  Software          JPMorganChase     Houston, Harris                      1, 2        ad   
+                   Engineer III                        County                                                
+ E126  2026-11-24  Senior Software   Reflex Careers    Austin, Travis                       1, 2        ad   
+                   Engineer, Full                      County                                                
+                   Stack                                                                                     
+ E127  2026-11-24  AI Software       Yoh - A Day &     Plano, Collin                        1, 4        ad   
+                   Engineer-Reliab…  Zimmerman         County                                                
+                                     Company                                                                 
+ E128  2026-11-23  Senior Software   Lynx Software     Crestwood,         USD 124,000 -     1, 2, 3     ad   
+                   Engineer          Technologies,     Houston            USD 175,000                        
+                                     Inc.                                                                    
+ E129  2026-11-23  Software          Motion            Fort Worth,                          1, 4        ad   
+                   Engineer -        Recruitment       Tarrant County                                        
+                   Kotlin / Java     Partners, LLC                                                           
+ E130  2026-11-23  Principal         NVIDIA            Austin, Travis                       1, 2        ad   
+                   Software                            County                                                
                    Engineer, E2E                                                                             
                    Performance and                                                                           
                    Goodput — CSP                                                                             
                    Engagements                                                                               
- E127  2026-11-23  Senior Principal   Oracle             Tarrytown, Travis                    1, 2      ad   
-                   Software                              County                                              
+ E131  2026-11-23  Software          Dexian LLC        Roanoke, Denton                      1, 4        ad   
+                   Engineer in Test                    County                                                
+                   (Level 3)                                                                                 
+ E132  2026-11-23  Industrial        Randstad Digital  Rowlett, Dallas                      1           ad   
+                   Software and                                                                              
+                   Automation                                                                                
+                   Engineer                                                                                  
+ E133  2026-11-23  Senior Director,  Oracle            Tarrytown, Travis                    1, 2        ad   
+                   Application                         County                                                
+                   Software                                                                                  
+                   Engineering                                                                               
+ E134  2026-11-23  Senior Principal  Oracle            Tarrytown, Travis                    1, 2        ad   
+                   Software                            County                                                
                    Engineer, Core                                                                            
                    Infrastructure -                                                                          
                    GPU Systems and                                                                           
                    Manufacturing                                                                             
                    Software                                                                                  
- E128  2026-11-23  Software Engineer  Jobot              Austin, Travis     USD 120,000 -     1, 4      ad   
-                                                         County             USD 150,000                      
- E129  2026-11-22  Senior Platform    Oracle             Tarrytown, Travis                    1, 2      ad   
-                   Software Engineer                     County                                              
- E130  2026-11-22  Principal          Oracle             Tarrytown, Travis                    1, 2      ad   
-                   Platform Software                     County                                              
-                   Engineer                                                                                  
- E131  2026-11-22  Lead Principal     Oracle             Tarrytown, Travis                    1, 2      ad   
-                   Application                           County                                              
-                   Software Engineer                                                                         
- E132  2026-11-22  Senior Platform    Oracle             Tarrytown, Travis                    1, 2      ad   
-                   Software Engineer                     County                                              
- E133  2026-11-22  Senior Platform    Oracle             Tarrytown, Travis                    1, 2      ad   
-                   Software Engineer                     County                                              
- E134  2026-11-22  Principal          Oracle             Tarrytown, Travis                    1, 2      ad   
-                   Application                           County                                              
-                   Software Engineer                                                                         
- E135  2026-11-22  Principal          Oracle             Old Sixth Ward,                      1, 2      ad   
-                   Application                           Houston                                             
-                   Software Engineer                                                                         
+ E135  2026-11-23  Software Systems  Axiom Space       Houston, Harris                      1           ad   
+                   Engineer                            County                                                
+ E136  2026-11-23  Software          Jobot             Austin, Travis     USD 120,000 -     1, 3        ad   
+                   Engineer                            County             USD 150,000                        
                                                                                                              
 
-Saved C:\Users\chitt\Downloads\Jovec\runs\a0d37860dd8a\brief.json and brief.md
-thread a0d37860dd8a
+Saved C:\Users\chitt\Downloads\Jovec\runs\778016c2639f\brief.json, brief.md and a draft hiring_plan.md
+thread 778016c2639f
