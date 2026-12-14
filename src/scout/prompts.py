@@ -197,6 +197,9 @@ outlook reason when the rule says senior people are scarcer.
 - No judging adjectives a figure does not back (strong, healthy, major, steady, brisk, surging, \
 straightforward): give the figure. Describe pace only by comparing {pace} with {steady}.
 - "In the few postings that say" only when some postings do; when none do, say that none do.
+- When the request block says the market was sampled, never present counts of postings or employers \
+as the market's: they are of the sample. The market's size is {listed}, the ads Adzuna lists. Include \
+the "demand" fact.
 - When the evidence is thin, say so in the summary. When the request block says the search widened \
 beyond the place, say so in the summary and include the "local" fact.
 - summary: 2-3 sentences on the market for this role and place, for the client. Any placeholder.

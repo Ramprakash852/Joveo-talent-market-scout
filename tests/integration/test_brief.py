@@ -206,3 +206,58 @@ def test_a_job_search_that_stops_partway_keeps_its_postings_and_says_so(settings
         "The job search stopped early: 'Data Analyst': Adzuna did not answer twice."
     )
     assert brief.audit.problems == []
+
+
+def test_a_sampled_market_gets_adzunas_counts_through_the_graph(settings):
+    from tests.integration.test_search_tool import CountingSource
+
+    source = CountingSource(postings(300), recent=180)
+    out = run(settings, source, failing_model())
+    first = out["search_attempts"][0].queries[0]
+    assert (first.total_matches, first.fetched, first.recent_matches) == (300, 150, 180)
+    assert [q.max_days_old for q in source.calls].count(7) == 1
+    market = out["market"]
+    assert (market.share_last_7_days, market.listed_matches) == (0.6, 300)
+    brief: Brief = out["brief"]
+    assert brief.banner.startswith("Sampled: we read 150 of the 300 ads Adzuna lists")
+    assert "Data Analyst: 150 of 300 (180 in the last 7 days, Adzuna's count)" in out["brief_markdown"]
+    assert brief.audit.problems == []
+
+
+def test_only_the_first_search_asks_for_the_7_day_count(settings):
+    """A sampled first search with no postings at the requested level broadens twice: one count only."""
+    from tests.integration.test_search_tool import CountingSource
+
+    juniors = [Posting(id=f"j{i:03d}", title="Junior Data Analyst", company=f"Co {i}") for i in range(300)]
+    source = CountingSource(juniors, recent=100)
+    graph = build_graph(open_checkpointer(settings.checkpoint_db))
+    bundle = fake_bundle(
+        fake_model(assessment(seniority="senior")), fake_model(plan_reply()), reading_model()
+    )
+    start = initial_state("Senior Data Analyst, Bangalore", settings.run_policy(), auto_approve_plan=True)
+    out = graph.invoke(
+        start, {"configurable": {"thread_id": "count-once"}},
+        context=ScoutContext(settings=settings, llms=bundle, job_source=source), version="v2",
+    ).value  # fmt: skip
+    assert len(out["search_attempts"]) == 3  # broadened twice
+    assert [q.max_days_old for q in source.calls].count(7) == 1
+
+
+def test_a_broadened_30_day_search_does_not_count_again(settings):
+    """With no longer window to try, broadening widens the place at 30 days: still one count only."""
+    from tests.integration.test_search_tool import CountingSource
+
+    settings = settings.model_copy(update={"broaden_days_old": 30})
+    juniors = [Posting(id=f"j{i:03d}", title="Junior Data Analyst", company=f"Co {i}") for i in range(300)]
+    source = CountingSource(juniors, recent=100)
+    graph = build_graph(open_checkpointer(settings.checkpoint_db))
+    bundle = fake_bundle(
+        fake_model(assessment(seniority="senior")), fake_model(plan_reply()), reading_model()
+    )
+    start = initial_state("Senior Data Analyst, Bangalore", settings.run_policy(), auto_approve_plan=True)
+    out = graph.invoke(
+        start, {"configurable": {"thread_id": "count-once-30"}},
+        context=ScoutContext(settings=settings, llms=bundle, job_source=source), version="v2",
+    ).value  # fmt: skip
+    assert {a.max_days_old for a in out["search_attempts"]} == {30} and len(out["search_attempts"]) > 1
+    assert [q.max_days_old for q in source.calls].count(7) == 1

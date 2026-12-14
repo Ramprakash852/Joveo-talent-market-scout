@@ -54,11 +54,19 @@ def stats(**changes) -> MarketStats:
     return MarketStats(**(base | changes))
 
 
-def attempt(where="Bangalore", scope="city", days=30, listed=66, relevant=85, n=0):
+def attempt(where="Bangalore", scope="city", days=30, listed=66, relevant=85, n=0, fetched=None, recent=None):
     return SearchAttempt(
         attempt=n, source="fake", where=where, scope=scope, max_days_old=days, new_postings=10,
         relevant_after=relevant,
-        queries=[QueryResult(title="Data Analyst", total_matches=listed, fetched=50)],
+        queries=[
+            QueryResult(
+                title="Data Analyst",
+                total_matches=listed,
+                fetched=listed if fetched is None else fetched,  # all read unless a sample is asked for
+                pages=[1, 2],
+                recent_matches=recent,
+            )
+        ],
     )  # fmt: skip
 
 
@@ -299,3 +307,68 @@ def test_another_requested_currency_is_named_not_converted():
         "This agent does not convert currencies."
     )
     assert frame_brief(REQUEST, POLICY, stats(), None, [attempt()]).currency_note is None
+
+
+# --- Sampled markets (D88) --------------------------------------------------------------------
+def test_a_sampled_market_says_so_counts_employers_as_a_floor_and_takes_pace_from_adzuna():
+    texas = stats(
+        listed_matches=1289, recent_matches=550, share_last_7_days=550 / 1289, employers_last_30_days=57
+    )
+    wide = [attempt(where="Texas", scope="region", listed=1289, fetched=150, recent=550)]
+    frame = frame_brief(REQUEST, POLICY, texas, None, wide)
+    assert frame.sampled
+    assert frame.banner.startswith(
+        "Sampled: we read 150 of the 1,289 ads Adzuna lists for Data Analyst in Texas (pages 1, 2 of the "
+        "newest-first list)."
+    )
+    assert frame.banner.endswith("the share of recent ads is Adzuna's own count.")
+    assert frame.outlook.steps[0].startswith("at least 57 employers (in the 150 of 1289 ads we read)")
+    recency = next(f for f in frame.facts if f.id == "recency")
+    assert recency.statement.startswith("{recent_count} of the {listed} ads Adzuna lists")
+    assert (recency.values["recent_count"], recency.values["pace"], recency.ids) == ("550", "43%", [])
+    assert "median_age" not in recency.values  # the sample's ages are set by the pages we chose
+    assert recency.basis == "Adzuna's own counts: 550 and 1,289 ads" and recency.confidence == "high"
+
+
+def test_a_sampled_brief_must_include_the_demand_fact():
+    from scout.models import BriefDraft, InsightDraft
+    from scout.report import check_draft
+
+    frame = frame_brief(REQUEST, POLICY, stats(), None, [attempt(listed=1289, fetched=150)])
+    draft = BriefDraft(
+        summary="{evidence} postings. Pay is rare.",
+        insights=[InsightDraft(fact=f, text="{evidence} postings.") for f in ("skills", "titles", "pay")],
+        job_title="Data Analyst",
+        outlook_reason="{employers_30d} employers hire.",
+    )
+    assert any("include the 'demand' fact" in p for p in check_draft(draft, frame))
+
+
+def test_a_widened_run_keeps_adzunas_counts_out_of_the_mixed_area_figures():
+    from scout.models import Posting, PostingReading, SearchPlan
+    from scout.nodes.analyse import aggregate_market
+    from scout.nodes.brief import frame_brief as frame_node
+
+    here = [
+        Posting(id=f"b{i}", title="Data Analyst", company=f"B{i}", area=["India", "Karnataka", "Bangalore"])
+        for i in range(5)
+    ]  # noqa: E501
+    there = [
+        Posting(id=f"m{i}", title="Data Analyst", company=f"M{i}", area=["India", "Karnataka", "Mysore"])
+        for i in range(30)
+    ]  # noqa: E501
+    first = attempt(listed=900, fetched=5, recent=400)
+    state = {
+        "request": REQUEST, "policy": POLICY, "postings": here + there,
+        "readings": [PostingReading(id=p.id, same_job=True, seniority="unknown") for p in here + there],
+        "search_attempts": [first, attempt(where="Karnataka", scope="region", n=1)],
+        "search_plan": SearchPlan(
+            queries=[], where="Karnataka", scope="region", max_days_old=30, target_postings=150
+        ),
+    }  # fmt: skip
+    state |= aggregate_market(state)
+    assert state["market"].listed_matches is None  # Bangalore's counts do not describe Karnataka
+    frame = frame_node(state)["brief_frame"]
+    assert (
+        frame.outlook.values["recent_pace"] == "44%"
+    )  # the outlook is judged on Bangalore: its counts apply

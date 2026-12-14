@@ -18,6 +18,7 @@ from typing import Any
 
 from langgraph.runtime import Runtime
 
+from scout.analysis.framing import place_widened
 from scout.analysis.market import market_stats
 from scout.errors import ConfigError, LLMOutputError
 from scout.models import (
@@ -74,10 +75,26 @@ def analyse_batch(payload: dict[str, Any], runtime: Runtime[ScoutContext]) -> di
     return {**done, "readings": answer.readings, "batch_models": [model]}
 
 
+def _attempts(state: ScoutState) -> list[SearchAttempt]:
+    return [SearchAttempt.model_validate(a) for a in state.get("search_attempts", [])]
+
+
 def search_window(state: ScoutState) -> int | None:
     """The longest date window any search used (None before any search ran)."""
     windows = [SearchAttempt.model_validate(a).max_days_old for a in state.get("search_attempts", [])]
     return max(windows, default=None)
+
+
+def adzuna_counts(state: ScoutState) -> tuple[int, int] | None:
+    """Adzuna's (7-day, 30-day) counts for the requested title, when the first search sampled the
+    market (D88). They describe the requested place: the first search's."""
+    attempts = [SearchAttempt.model_validate(a) for a in state.get("search_attempts", [])]
+    if not attempts or not attempts[0].queries:
+        return None
+    first = attempts[0].queries[0]
+    if first.recent_matches is None or not first.total_matches:
+        return None
+    return first.recent_matches, first.total_matches
 
 
 def aggregate_market(state: ScoutState) -> dict:
@@ -93,6 +110,8 @@ def aggregate_market(state: ScoutState) -> dict:
         approved_titles(state) if state.get("search_plan") else [],
         read_by=Counter(state.get("batch_models", [])),
         window_days=search_window(state),
+        # A widened search mixes places: the counts then describe only the requested place (frame_brief).
+        adzuna_counts=None if place_widened(_attempts(state)) else adzuna_counts(state),
     )
     funnel = (state.get("funnel") or Funnel()).model_copy(
         update={"relevant_llm": stats.same_job, "with_disclosed_salary": stats.salary_disclosed}

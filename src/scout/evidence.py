@@ -256,7 +256,15 @@ def audit(
         window = [p for p in evidence if not cut or age.get(p.id, 0.0) <= PACE_WINDOW_DAYS]
         dated = [age[p.id] for p in window if p.id in age]
         a.same("postings in the pace window", market.postings_last_30_days, len(window))
-        if dated:
+        first = attempts[0].queries[0] if attempts and attempts[0].queries else None
+        if market.listed_matches:  # a sampled market: pace is Adzuna's own 7-day / 30-day count (D88)
+            counts = (first.recent_matches, first.total_matches) if first else (None, None)
+            a.same("pace: Adzuna's counts", (market.recent_matches, market.listed_matches), counts)
+            if counts[1]:
+                a.close(
+                    "pace (%)", 100 * (market.share_last_7_days or 0.0), 100 * (counts[0] or 0) / counts[1]
+                )
+        elif dated:
             pace = sum(x <= RECENT_DAYS for x in dated) / len(dated)
             a.close("pace (%)", 100 * (market.share_last_7_days or 0.0), 100 * pace)
 
@@ -272,6 +280,8 @@ def audit(
     }
     if attempts and attempts[0].queries and attempts[0].queries[0].total_matches is not None:
         expected["listed"] = number(attempts[0].queries[0].total_matches)
+        if attempts[0].queries[0].recent_matches is not None:
+            expected["recent_count"] = number(attempts[0].queries[0].recent_matches)
     if market.top_employers and n:
         expected["top_share"] = percent(market.top_employers[0].postings / n)
     if market.median_age_days is not None:
@@ -302,7 +312,7 @@ def audit(
     moded = [p for p in evidence if read[p.id].work_mode != "unknown"]
     expected_ids = {
         "demand": evidence,
-        "recency": evidence,
+        "recency": [] if market.listed_matches else evidence,  # Adzuna's counts cite no postings
         "pay": [p for p in paid if p.id in set(band.ids)] if band is not None else paid,
         "seniority": stated,
         "work_mode": moded,

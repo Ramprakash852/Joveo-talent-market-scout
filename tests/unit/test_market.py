@@ -248,3 +248,18 @@ def test_skills_record_how_many_employers_name_them():
     readings = [reading(i, skills=["AI", "SQL"]) for i in (1, 2)] + [reading(3, skills=["SQL"])]
     stats = market_stats(REQUEST, POLICY, postings_, readings, [], ["Data Analyst"])
     assert [(s.name, s.postings, s.employers) for s in stats.skills] == [("SQL", 3, 2), ("AI", 2, 1)]
+
+
+def test_adzuna_counts_replace_the_samples_pace():
+    postings_ = [posting(i, created=NOW - timedelta(days=i)) for i in range(20)]
+    readings = [reading(i) for i in range(20)]
+    sample = market_stats(REQUEST, POLICY, postings_, readings, [], ["Data Analyst"], window_days=30)
+    counted = market_stats(
+        REQUEST, POLICY, postings_, readings, [], ["Data Analyst"], window_days=30, adzuna_counts=(550, 1289)
+    )
+    assert sample.share_last_7_days == 8 / 20 and sample.listed_matches is None
+    assert (counted.share_last_7_days, counted.recent_matches, counted.listed_matches) == (
+        550 / 1289,
+        550,
+        1289,
+    )

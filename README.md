@@ -4,11 +4,11 @@ A human-in-the-loop AI agent, built with **LangGraph** and **LangChain**, that t
 ("Data Analyst, Bangalore") into a short, evidence-backed talent market brief: how many jobs are open,
 what they pay, which skills employers ask for, and how hard the role will be to hire.
 
-> **Status: Phase 13 of 15.** Intake, the clarification pause, search planning, the plan-review pause,
-> the job search (live Adzuna API or offline recordings), repost removal, search broadening, the
-> analysis of each posting (batched, at any scale), the structured brief with its evidence trail, and
-> failure handling across the run ([docs/FAILURES.md](docs/FAILURES.md)) are real. Still to come:
-> sample runs and the write-up. See [docs/DECISIONS.md](docs/DECISIONS.md) for the design decisions.
+> **Status: Phase 14 of 15.** The agent is complete: intake and the clarification pause, search planning
+> and its review pause, the job search (live Adzuna API or offline recordings), broadening, batched
+> analysis, the structured brief with its evidence trail, and failure handling
+> ([docs/FAILURES.md](docs/FAILURES.md)). **Two real sample runs are in [samples/](samples/).** Still to
+> come: the write-up. See [docs/DECISIONS.md](docs/DECISIONS.md) for the design decisions.
 
 ## Setup
 
@@ -131,6 +131,12 @@ or weak (the job search failed or stopped early, too few postings, postings the 
 widened place). Salaries that look hourly, monthly or mistyped are left out and counted; a requested
 currency other than the market's is named, not converted; a lead skill must be named by two employers.
 Every failure point, what you see and the test that proves it: [docs/FAILURES.md](docs/FAILURES.md).
+
+**Samples.** [samples/](samples/) holds two live runs: "Data Analyst, Bangalore" (clear, straight through)
+and "Engineer, Texas" (two clarifying questions, then the plan review), each with `brief.json`, `brief.md`,
+the questions asked and the console transcript. `scripts/save_sample.py` saves a finished run there;
+`scripts/replay_from.py <thread> <node>` re-runs a finished run from an earlier step with the current code
+(LangGraph checkpoint time travel), replaying its recorded job pages instead of paying for them again.
 
 **Job data.** `JOBS_SOURCE=adzuna` searches the live Adzuna API: up to 50 postings per page, newest
 first, until the plan's target is reached, with at most 8 calls per run (`ADZUNA_MAX_CALLS_PER_RUN`) and

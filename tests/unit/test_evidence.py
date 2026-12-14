@@ -263,3 +263,24 @@ def test_the_audit_mirrors_the_salary_screening_and_skill_employers():
         REQUEST, POLICY, frame, market.model_copy(update={"skills": skills}), postings, readings, ATTEMPTS, 30
     ).problems  # noqa: E501
     assert any("employers" in p and p.startswith("skill '") for p in problems)
+
+
+def test_the_audit_checks_adzunas_counts_when_the_market_was_sampled():
+    postings, readings = market_data()
+    sampled = [
+        ATTEMPTS[0].model_copy(
+            update={
+                "queries": [
+                    ATTEMPTS[0].queries[0].model_copy(update={"total_matches": 900, "recent_matches": 400})
+                ]
+            }
+        )
+    ]
+    market = market_stats(
+        REQUEST, POLICY, postings, readings, [], ["Data Analyst"], window_days=30, adzuna_counts=(400, 900)
+    )
+    frame = frame_brief(REQUEST, POLICY, market, None, sampled)
+    assert audit(REQUEST, POLICY, frame, market, postings, readings, sampled, 30).problems == []
+    wrong = market.model_copy(update={"recent_matches": 450, "share_last_7_days": 0.5})
+    problems = audit(REQUEST, POLICY, frame, wrong, postings, readings, sampled, 30).problems
+    assert any(p.startswith("pace: Adzuna's counts") for p in problems)

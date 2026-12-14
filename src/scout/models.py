@@ -307,6 +307,9 @@ class QueryResult(_Model):
     pages: list[int] = Field(default_factory=list)
     error: str | None = None
     skipped: str | None = None  # e.g. "target already reached"
+    # Adzuna's own count of these ads posted in the last 7 days: fetched only when the market was
+    # sampled (more matches than we read), so pace comes from the market, not our pages (D88).
+    recent_matches: int | None = None
 
 
 class SearchAttempt(_Model):
@@ -427,7 +430,11 @@ class MarketStats(_Model):
     # dilute it. Steady demand would put about 7/30 = 23% in the last 7 days.
     postings_last_30_days: int = 0  # evidence postings in those 30 days (undated ones count as recent)
     employers_last_30_days: int = 0  # distinct employers among them (the outlook's demand signal)
-    share_last_7_days: float | None = None  # of the DATED postings in those 30 days
+    share_last_7_days: float | None = None  # of the DATED postings in those 30 days, or Adzuna's counts
+    # Set when the market was sampled: Adzuna's counts of the requested title's ads in the last 7
+    # and 30 days. share_last_7_days is then their ratio, not the sample's (D88).
+    recent_matches: int | None = None
+    listed_matches: int | None = None
     seniority_mix: dict[str, int] = Field(default_factory=dict)  # of the same-job postings, any level
     level_ids: dict[str, list[str]] = Field(default_factory=dict)  # seniority_mix's posting ids
     work_mode_mix: dict[str, int] = Field(default_factory=dict)
@@ -483,6 +490,7 @@ class BriefFrame(_Model):
     skills_note: str  # e.g. "directional: only 12 of 48 postings name a skill"
     summary: str  # Python's own summary, with {placeholders} (the template uses it)
     currency_note: str | None = None  # the request asked for another currency: not converted (D85)
+    sampled: bool = False  # Adzuna lists more ads than were read: counts are of the sample (D88)
 
 
 # What the LLM returns. Descriptions are written for the model (they are part of the schema).

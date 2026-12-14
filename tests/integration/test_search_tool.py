@@ -232,3 +232,55 @@ def test_clear_bundle_still_works_with_an_empty_source(settings):
         version="v2",
     )
     assert out.value["postings"] == [] and out.value["search_attempts"][0].queries[0].total_matches == 0
+
+
+# --- Sampled markets: Adzuna's own 7-day count (D88) -----------------------------------------
+class CountingSource(FakeSource):
+    """Answers a 7-day search with Adzuna's count only, like a market bigger than what we read."""
+
+    def __init__(self, postings, recent=120, fail_recent=None):
+        super().__init__(postings)
+        self.recent, self.fail_recent = recent, fail_recent
+
+    def search(self, query):
+        if query.max_days_old == 7:
+            self.calls.append(query)
+            if self.fail_recent:
+                raise self.fail_recent
+            return SearchPage(total_matches=self.recent, postings=postings(50, prefix="new"))
+        return super().search(query)
+
+
+SAMPLED_PLAN = PLAN.model_copy(update={"target_postings": 100, "max_calls": 2})
+
+
+def test_a_sampled_market_asks_adzuna_for_its_7_day_count_once():
+    source = CountingSource(postings(300))
+    _, artifact = run_search(
+        source, "in", queries("Data Analyst"), "Bangalore", SAMPLED_PLAN, count_recent=True
+    )
+    first = artifact["queries"][0]
+    assert (first["total_matches"], first["fetched"], first["recent_matches"]) == (300, 100, 120)
+    assert [q.max_days_old for q in source.calls] == [30, 30, 7]  # outside the page cap of 2
+    assert not any(p["id"].startswith("new") for p in artifact["postings"])  # the count's ads are not added
+
+
+def test_no_count_when_everything_was_read_or_not_asked():
+    small = CountingSource(postings(40))
+    _, artifact = run_search(
+        small, "in", queries("Data Analyst"), "Bangalore", SAMPLED_PLAN, count_recent=True
+    )
+    assert artifact["queries"][0]["recent_matches"] is None and len(small.calls) == 1
+    big = CountingSource(postings(300))
+    run_search(big, "in", queries("Data Analyst"), "Bangalore", SAMPLED_PLAN)  # a broadened search
+    assert [q.max_days_old for q in big.calls] == [30, 30]
+
+
+def test_a_failed_count_keeps_the_pages_and_says_so():
+    source = CountingSource(postings(300), fail_recent=JobSourceUnavailable("Adzuna did not answer twice"))
+    _, artifact = run_search(
+        source, "in", queries("Data Analyst"), "Bangalore", SAMPLED_PLAN, count_recent=True
+    )
+    assert len(artifact["postings"]) == 100 and artifact["queries"][0]["recent_matches"] is None
+    assert artifact["errors"] == ["'Data Analyst' (count of the last 7 days): Adzuna did not answer twice"]
+    assert artifact["fatal"]

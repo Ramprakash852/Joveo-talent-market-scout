@@ -143,7 +143,12 @@ PACE_MIN_POSTINGS = 10  # pace from fewer dated postings is noise
 
 
 def hiring_outlook(
-    request: HiringRequest, stats: MarketStats, place: str, *, unread_share: float = 0.0
+    request: HiringRequest,
+    stats: MarketStats,
+    place: str,
+    *,
+    unread_share: float = 0.0,
+    sample: tuple[int, int] | None = None,
 ) -> Outlook:
     """The label from demand signals in the requested place (`stats`), by a fixed rule:
     employers posting in the last 30 days set the level; one dominant employer moves it one
@@ -151,9 +156,14 @@ def hiring_outlook(
     employers = stats.employers_last_30_days
     level = 0 if employers < FEW_EMPLOYERS else 1 if employers < MANY_EMPLOYERS else 2
     values = {"employers_30d": number(employers), "pace_window": f"{PACE_WINDOW_DAYS} days"}
+    # A sampled market (D88): the employers in our sample are a lower bound, so this step can only
+    # under-call the level, never over-call it.
+    at_least = (
+        f"at least {employers} employers (in the {sample[0]} of {sample[1]} ads we read)" if sample else None
+    )
     steps = [
-        f"{employers} employers posted this job in {place} in the {PACE_WINDOW_DAYS} days before the "
-        f"newest posting: {LABELS[level]} (under {FEW_EMPLOYERS} Favourable, {FEW_EMPLOYERS}-"
+        f"{at_least or f'{employers} employers'} posted this job in {place} in the {PACE_WINDOW_DAYS} days "
+        f"before the newest posting: {LABELS[level]} (under {FEW_EMPLOYERS} Favourable, {FEW_EMPLOYERS}-"
         f"{MANY_EMPLOYERS - 1} Competitive, {MANY_EMPLOYERS} or more Hard to fill)"
     ]
     reason = ["{employers_30d} employers posted this job in {place} in the last {pace_window}"]
@@ -179,7 +189,8 @@ def hiring_outlook(
         reason.append("this is a {level} hire, where candidates are scarcer")
 
     pace = stats.share_last_7_days
-    if pace is not None and stats.postings_last_30_days >= PACE_MIN_POSTINGS:
+    pace_base = stats.listed_matches or stats.postings_last_30_days  # Adzuna's count when sampled
+    if pace is not None and pace_base >= PACE_MIN_POSTINGS:
         steady = RECENT_DAYS / PACE_WINDOW_DAYS  # the share if hiring were spread evenly
         values |= {"recent_pace": percent(pace), "recent": f"{RECENT_DAYS} days", "steady": percent(steady)}
         if pace >= HOT_PACE:
@@ -231,7 +242,9 @@ def build_facts(
 
     def add(fact_id: str, topic: str, statement: str, values: dict[str, str], postings: int, ids, **rule):
         rule.setdefault("widened", widened)
+        source = rule.pop("source", None)  # what the count is of, when not postings we read
         level, basis = confidence(postings, unread_share=unread_share, **rule)
+        basis = source or basis
         facts.append(
             Fact(
                 id=fact_id,
@@ -292,7 +305,28 @@ def build_facts(
             {i for c in top for i in c.ids},
         )
 
-    if market.median_age_days is not None:
+    if market.listed_matches:  # sampled: the pages we read cannot show the market's age (D88)
+        values = {
+            "recent_count": number(market.recent_matches or 0),
+            "listed": number(market.listed_matches),
+            "pace": percent(market.share_last_7_days or 0.0),
+            "pace_window": f"{PACE_WINDOW_DAYS} days",
+            "recent": f"{RECENT_DAYS} days",
+            "steady": percent(RECENT_DAYS / PACE_WINDOW_DAYS),
+        }
+        add(
+            "recency",
+            "How recent",
+            "{recent_count} of the {listed} ads Adzuna lists for the last {pace_window} were posted in the "
+            "last {recent} ({pace}); steady hiring would give about {steady}.",
+            values,
+            market.listed_matches,
+            [],  # Adzuna's own counts, not postings we read
+            widened=False,
+            source=f"Adzuna's own counts: {number(market.recent_matches or 0)} and "
+            f"{number(market.listed_matches)} ads",
+        )
+    elif market.median_age_days is not None:
         values = {"median_age": days(market.median_age_days)}
         statement = "The median posting is {median_age} old, counted back from the newest posting found."
         if market.share_last_7_days is not None:
@@ -523,6 +557,19 @@ def banner(
             f"The job search stopped early: {search_problem}. The figures cover only the postings "
             "fetched before that."
         )
+    first = attempts[0].queries[0] if attempts and attempts[0].queries else None
+    if first is not None and first.total_matches and first.total_matches > first.fetched:
+        pages = ", ".join(map(str, first.pages))
+        notes.append(
+            f"Sampled: we read {first.fetched} of the {number(first.total_matches)} ads Adzuna lists for "
+            f"{first.title} in {attempts[0].where} (pages {pages} of the newest-first list). Counts such as "
+            "postings and employers are of this sample, not of the whole market"
+            + (
+                "; the share of recent ads is Adzuna's own count."
+                if first.recent_matches is not None
+                else "."
+            )
+        )
     if status == "thin":
         notes.append(
             f"Insufficient evidence: only {market.evidence} postings are this job (confident findings need "
@@ -577,7 +624,15 @@ def frame_brief(
     the job search stopped, when an API error stopped it (D82)."""
     unread_share = market.not_read / market.distinct if market.distinct else 0.0
     facts = build_facts(request, policy, market, local, attempts, unread_share=unread_share)
-    outlook = hiring_outlook(request, local or market, request.location, unread_share=unread_share)
+    first = attempts[0].queries[0] if attempts and attempts[0].queries else None
+    sampled = bool(first and first.total_matches and first.total_matches > first.fetched)
+    outlook = hiring_outlook(
+        request,
+        local or market,
+        request.location,
+        unread_share=unread_share,
+        sample=(first.fetched, first.total_matches) if sampled else None,
+    )
     general = {
         "role": request.role,
         "place": request.location,
@@ -603,6 +658,7 @@ def frame_brief(
         skills_note=skills_note,
         summary=summary_template(status, facts, local is not None),
         currency_note=currency_note(request),
+        sampled=sampled,
     )
 
 

@@ -136,6 +136,8 @@ def check_draft(draft: BriefDraft, frame: BriefFrame) -> list[str]:
         if sentences(insight.text) > 2 or len(insight.text) > MAX_INSIGHT_CHARS:
             problems.append(f"{where}: keep it to one or two short sentences")
 
+    if frame.sampled and "demand" in facts and "demand" not in used:
+        problems.append("insights: the market was sampled, so include the 'demand' fact (Adzuna's total)")
     if "local" in facts and "local" not in used:
         problems.append("insights: the search widened the place, so include the 'local' fact")
 
@@ -251,8 +253,13 @@ def _search_line(i: int, attempt: SearchAttempt) -> str:
         elif q.skipped:
             parts.append(f"{q.title}: skipped ({q.skipped})")
         else:
+            recent = (
+                ""
+                if q.recent_matches is None
+                else f" ({q.recent_matches} in the last 7 days, Adzuna's count)"
+            )
             parts.append(
-                f"{q.title}: {q.fetched} of {q.total_matches if q.total_matches is not None else '?'}"
+                f"{q.title}: {q.fetched} of {q.total_matches if q.total_matches is not None else '?'}{recent}"
             )
     return (
         f"Search {i}: {attempt.where} ({attempt.scope}), last {attempt.max_days_old} days, "

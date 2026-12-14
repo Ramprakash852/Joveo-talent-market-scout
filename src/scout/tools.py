@@ -26,6 +26,7 @@ from langchain_core.tools import tool
 from langgraph.prebuilt import ToolNode, ToolRuntime
 from langgraph.types import Command
 
+from scout.analysis.market import PACE_WINDOW_DAYS, RECENT_DAYS
 from scout.errors import ConfigError, JobSourceError
 from scout.models import HiringRequest, JobQuery, Posting, QueryResult, RunPolicy, SearchPlan
 from scout.sources.base import PAGE_SIZE, JobSource, SourceQuery
@@ -82,8 +83,13 @@ def run_search(
     where: str,
     plan: SearchPlan,
     run_id: str | None = None,
+    count_recent: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     """Run each title query until the plan's target is reached. Returns (summary, artifact).
+
+    count_recent: when the first title has more matches than were fetched (the market is
+    sampled), ask Adzuna for its count over the last 7 days too: one call, its postings unused,
+    outside the page cap but inside the run's budget (D88).
 
     The first query always runs; later ones only while the target is not yet reached.
     Every search stops at its call cap (plan.max_calls, D60): a normal limit, not an error.
@@ -137,6 +143,16 @@ def run_search(
         except JobSourceError as exc:  # keep what this query already returned
             errors.append(f"'{query.title}': {exc}")
             fatal, error = exc.fatal, str(exc)
+        recent = None
+        sampled = total is not None and total > len(got)
+        if count_recent and index == 0 and not error and sampled and plan.max_days_old > RECENT_DAYS:
+            recent_plan = plan.model_copy(update={"max_days_old": RECENT_DAYS})
+            try:
+                recent = source.search(_query(country, query, where, recent_plan, page=1, run_id=run_id))
+                recent = recent.total_matches
+            except JobSourceError as exc:  # pace falls back to the sample; the brief says so
+                errors.append(f"'{query.title}' (count of the last {RECENT_DAYS} days): {exc}")
+                fatal, recent = exc.fatal, None
         before = len(found)
         for posting in got:  # date-sorted pages can overlap when a new ad arrives between calls
             found.setdefault(posting.id, posting)
@@ -150,6 +166,7 @@ def run_search(
                 new=new,
                 pages=pages,
                 error=error,
+                recent_matches=recent,
             )
         )
 
@@ -202,6 +219,7 @@ def search_jobs(queries: list[JobQuery], where: str, runtime: ToolRuntime[ScoutC
     request = HiringRequest.model_validate(runtime.state["request"])  # a dict after a checkpoint reload
     plan = SearchPlan.model_validate(runtime.state["search_plan"])
     run_id = (runtime.config or {}).get("configurable", {}).get("thread_id")  # budget and replay per run
+    first_search = not runtime.state.get("search_attempts")
     return run_search(
         source,
         request.country_code,
@@ -209,6 +227,7 @@ def search_jobs(queries: list[JobQuery], where: str, runtime: ToolRuntime[ScoutC
         where,
         plan,
         run_id=str(run_id) if run_id else None,
+        count_recent=first_search and plan.max_days_old == PACE_WINDOW_DAYS,  # the outlook's 30-day base
     )
 
 

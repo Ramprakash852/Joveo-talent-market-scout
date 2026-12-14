@@ -35,7 +35,7 @@ from scout.models import (
     RunPolicy,
     SearchAttempt,
 )
-from scout.nodes.analyse import search_window
+from scout.nodes.analyse import adzuna_counts, search_window
 from scout.nodes.search import approved_titles
 from scout.prompts import brief_messages
 from scout.report import check_draft, compose, template_draft, to_markdown
@@ -67,6 +67,7 @@ def frame_brief(state: ScoutState) -> dict:
             state.get("unread_ids", []),
             approved_titles(state),
             window_days=search_window(state),
+            adzuna_counts=adzuna_counts(state),  # the first search was of the requested place
         )
     return {"brief_frame": build_frame(request, policy, market, local, attempts, search_problem(state))}
 

@@ -198,10 +198,13 @@ def market_stats(
     searched_titles: Sequence[str],
     read_by: Mapping[str, int] | None = None,
     window_days: int | None = None,
+    adzuna_counts: tuple[int, int] | None = None,
 ) -> MarketStats:
     """Every number the brief may use. The evidence set is the distinct postings the LLM read as
     the same job, at a level that fits the request. `window_days`: the longest search window
-    used; when it is at most 30 days, the search itself kept every posting in the pace window."""
+    used; when it is at most 30 days, the search itself kept every posting in the pace window.
+    `adzuna_counts`: (ads in the last 7 days, ads in the last 30 days) by Adzuna's own count, for a
+    sampled market: pace then comes from them, not from the pages we happened to read (D88)."""
     distinct = [p for p in postings if p.repost_of is None]
     read = {r.id: r for r in readings}  # one per posting; the last wins if a batch was re-read
     by_id = {p.id: p for p in distinct}
@@ -287,7 +290,15 @@ def market_stats(
         median_age_days=round(statistics.median(ages), 1) if ages else None,
         postings_last_30_days=len(last_30),
         employers_last_30_days=len({fold(p.company).strip() for p in last_30 if p.company}),
-        share_last_7_days=sum(a <= RECENT_DAYS for a in dated_30) / len(dated_30) if dated_30 else None,
+        share_last_7_days=(
+            adzuna_counts[0] / adzuna_counts[1]
+            if adzuna_counts and adzuna_counts[1]
+            else sum(a <= RECENT_DAYS for a in dated_30) / len(dated_30)
+            if dated_30
+            else None
+        ),
+        recent_matches=adzuna_counts[0] if adzuna_counts and adzuna_counts[1] else None,
+        listed_matches=adzuna_counts[1] if adzuna_counts and adzuna_counts[1] else None,
         seniority_mix=dict(Counter(read[p.id].seniority for p in same_job)),
         level_ids=_ids_by(same_job, lambda p: read[p.id].seniority),
         work_mode_mix=dict(Counter(read[p.id].work_mode for p in evidence)),
