@@ -11,6 +11,9 @@
 # --- Assessment document: the rules forbid committing it ----------------
 Joveo_Talent_Agent_Assessment.pdf
 
+# --- The one-page write-up: shared as a Google Doc, not part of the repo --
+WRITEUP.md
+
 # --- Python --------------------------------------------------------------
 __pycache__/
 *.py[cod]

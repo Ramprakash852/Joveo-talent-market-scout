@@ -1,16 +1,18 @@
 # Talent Market Scout
 
-A human-in-the-loop AI agent, built with **LangGraph** and **LangChain**, that turns a hiring request
-("Data Analyst, Bangalore") into a short, evidence-backed talent market brief: how many jobs are open,
-what they pay, which skills employers ask for, and how hard the role will be to hire.
+A human-in-the-loop AI agent, built with **LangGraph** and **LangChain**. It turns a hiring request such
+as "Data Analyst, Bangalore" into a short talent-market brief backed by real job postings: how many jobs
+are open, what they pay, which skills employers ask for, and how hard the role will be to hire. If the
+request is ambiguous, it asks first. Every number in the brief is computed in Python from postings you
+can open; the LLM reads the postings and writes the words.
 
-> **Status: Phase 14 of 15.** The agent is complete: intake and the clarification pause, search planning
-> and its review pause, the job search (live Adzuna API or offline recordings), broadening, batched
-> analysis, the structured brief with its evidence trail, and failure handling
-> ([docs/FAILURES.md](docs/FAILURES.md)). **Two real sample runs are in [samples/](samples/).** Still to
-> come: the write-up. See [docs/DECISIONS.md](docs/DECISIONS.md) for the design decisions.
+**See it first:** [two real sample runs](samples/). One is a clear request that goes straight through;
+the other is "Engineer, Texas", which pauses to ask two questions.
+- Design decisions: [docs/DECISIONS.md](docs/DECISIONS.md)
+- Failure modes and the tests behind them: [docs/FAILURES.md](docs/FAILURES.md)
+- One-page write-up: shared separately with the submission
 
-## Setup
+## Quick start
 
 Requires **Python 3.12**. Install in editable mode (`-e`): the app finds `.env`, `.cache/` and `runs/`
 relative to the repository.
@@ -19,153 +21,238 @@ relative to the repository.
 python -m venv .venv
 .venv\Scripts\activate                          # Windows (macOS/Linux: source .venv/bin/activate)
 pip install -c constraints.txt -e ".[dev]"      # constraints.txt = the exact versions this was verified on
+cp .env.example .env                            # Windows: Copy-Item .env.example .env, then fill in the keys
+scout doctor                                    # checks the keys and settings (add --live to ping each LLM)
+scout run "Data Analyst, Bangalore"
 ```
 
-`uv` also works: `uv venv && uv pip install -c constraints.txt -e ".[dev]"`.
+`uv` also works: `uv venv && uv pip install -c constraints.txt -e ".[dev]"`. Optionally, `pre-commit
+install` adds a gitleaks hook that blocks commits containing secrets.
 
-Optional but recommended, a local guard that blocks commits containing secrets
-(the first run downloads and builds gitleaks, so it is slow):
-
-```bash
-pre-commit install
-```
-
-Then create your configuration and fill in the keys (all have free tiers):
-
-```bash
-cp .env.example .env               # Windows: Copy-Item .env.example .env
-```
-
-| Variable | Where to get it | Needed for |
+| Variable | Where to get it (all free) | Needed for |
 |---|---|---|
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | [developer.adzuna.com](https://developer.adzuna.com) | live job postings |
-| `GEMINI_API_KEY` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | primary LLM |
-| `GROQ_API_KEY` | [console.groq.com/keys](https://console.groq.com/keys) | fallback LLM |
+| `GEMINI_API_KEY` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | the primary LLM |
+| `GROQ_API_KEY` | [console.groq.com/keys](https://console.groq.com/keys) | the fallback LLM (either LLM key alone works) |
 
-Real environment variables with the same names override `.env`.
+Real environment variables with the same names override `.env`. Every live Adzuna response is saved
+(tracking tokens removed) to the git-ignored `.cache/recordings/`. `JOBS_SOURCE=offline` then searches
+those recordings instead of the API, so development spends no API calls. The repository ships no Adzuna
+data, so offline mode needs a live run first.
 
-## Usage
+## Using it
 
 ```bash
-scout doctor            # check configuration (add --live to make one tiny call per LLM)
-scout graph             # print the agent graph as Mermaid
-scout run "Data Analyst, Bangalore" --yes
-scout resume <thread>   # continue a paused or interrupted run from its checkpoint
-scout evidence <thread> # the postings behind a finished run's findings
+scout run "Engineer, Texas"            # a new run; --yes skips the plan review
+scout resume <thread>                  # continue a paused or interrupted run from its checkpoint
+scout evidence <thread> [finding]      # the postings behind a finding (pay, skills, ...); --rejected: left out, and why
+scout graph                            # the agent graph as Mermaid text
 ```
 
-**When the request is ambiguous** ("Engineer, Texas"), the run pauses and asks at most one question
-about the role and one about the location, each with numbered options and a default. Type a number,
-your own words, or press Enter for the default ("not sure" also means "use the default"). At most two
-rounds are asked; after that the defaults apply and are listed as assumptions. You can close the
-terminal at a question and continue later with `scout resume <thread>`: the questions are read back
-from the checkpoint, not regenerated.
+The run pauses at most twice:
+- **To clarify an ambiguous request.** "Engineer, Texas" gets one question about the role and one about
+  the place, each with numbered options and a default. Type a number, your own words, or press Enter
+  for the default.
+- **To review the search plan.** It shows the job titles, place, date window and target number of
+  postings. Press Enter to search, or `e` to edit.
 
-**Before searching**, the run shows its search plan (job titles, place, date window, target number of
-postings) and waits: press Enter to search, or `e` to edit the titles, the place or the window (30, 60
-or 90 days). `--yes` skips this review. The plan comes from the model's call to the `search_jobs` tool,
-whose arguments are just the titles and the place. Python checks them first: the requested role first,
-no other seniority levels or broader titles, no titles that would only repeat results, at most 3 titles,
-and the place you asked for.
+You can close the terminal at either pause and run `scout resume <thread>` later. The questions are read
+back from the checkpoint, not regenerated, and nothing already fetched or read is paid for twice.
 
-Exit codes: `0` brief produced, `1` error, `2` usage or configuration, `3` stopped without a brief
-(e.g. a country the job data does not cover), `130` interrupted. After any stop, the run can be resumed.
+The brief prints in the terminal and is saved to `runs/<thread>/brief.json` and `brief.md`. Exit codes:
+`0` a brief, `1` an error (resumable), `2` usage or configuration, `3` stopped without a brief (e.g. a
+country Adzuna does not cover), `130` interrupted.
 
-**Searching again.** The same ad posted twice (same title, company and place, near-identical text)
-counts once. If fewer than 30 distinct postings match the job titles, the agent searches again, at
-most twice: first further back (60 days, same place), then a wider place (a city's region, read from
-the postings found, or the whole country). Every step is shown and written to the run notes, e.g.
-*Only 4 postings matched the job titles (need 30): widened the area from Austin to Texas*.
+## How it works
 
-**Reading the postings.** An LLM reads every distinct posting, 20 per call, and answers a few
-questions about its text: is it the requested job (at any level)? which level? which skills does
-it name? Python then computes every number from those answers: how many postings are the same job,
-the most common titles, the skills (only those actually written in the ads, with how many ads name
-any), a salary band from employer-disclosed salaries only, and demand signals for the outlook.
+The graph has 13 nodes and two routing decisions the assessment asks for: **request clear?** and
+**enough postings?** It is generated from the compiled graph by `scout graph`; a test keeps this copy in
+step:
 
-**Large runs.** A run collects at most 350 postings (`scout doctor` shows the limit), read in batches
-of 20, two at a time, with one progress line per batch. If the LLM provider reports a rate limit or
-its free daily quota, the run stops and says so; `scout resume <id>` later reads only the batches not
-yet read (the free Gemini quota resets at midnight Pacific).
-
-**The brief.** Python first decides everything the brief may say: a list of facts (demand, top
-employers, how recent, pay, skills, seniority, titles), each with its numbers, the postings behind it
-and a confidence tag, plus the hiring-outlook label and the job titles that may be recommended. The LLM
-then picks the 3-6 facts that matter most and writes the summary, the insights and the one-line outlook
-reason, writing every number as a placeholder such as `{evidence}` that Python fills in. Python checks
-the draft (no digits or number words, only known placeholders, a title from the options); a rejected
-draft goes back to the LLM once with the reasons, and if it still fails, or no model answers, the brief
-uses Python's own wording of the same facts. Every run ends with a complete brief, saved as
-`runs/<thread>/brief.json` and `brief.md`.
-
-- **Confidence** (on every insight): high from 30 postings, medium from 10, low below; one level lower
-  when the finding covers under half of the postings (pay, skills, seniority usually do), includes a
-  wider area, or 20% or more of the postings could not be read.
-- **Hiring outlook**, by a fixed rule on demand in the requested place: fewer than 10 employers posting
-  in the last 30 days is *Favourable*, 10-74 *Competitive*, 75 or more *Hard to fill*; one employer with
-  half the postings makes it one step easier; a senior or lead hire, or 40% or more of the postings in
-  the last 7 days, each make it one step harder. Postings show demand, not candidates, so the outlook's
-  confidence is never above medium.
-- **Thin evidence** (under 30 postings for the job) puts a Python-written warning at the top; with no
-  postings at all, the LLM is not called.
-
-**The evidence behind every figure.** The brief ends with an appendix listing the postings it
-rests on (E1, E2, ... newest first: title, employer, place, date, disclosed pay and a link to the ad on
-Adzuna), and each insight cites its postings. Before the brief is saved, an audit recomputes every
-figure from the postings its ids point to and prints the result ("Audit: 104 figures recomputed from
-the postings behind them: all match"); a mismatch would be listed, never hidden. To look at the
-postings behind a finding of a finished run (no LLM or API calls):
-
-```bash
-scout evidence <thread>              # every evidence posting
-scout evidence <thread> pay          # the postings behind one finding (demand, pay, skills, ...)
-scout evidence <thread> --rejected   # the postings left out, and why
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	assess_request(assess_request)
+	ask_user(ask_user)
+	plan_search(plan_search)
+	review_plan(review_plan)
+	fetch_postings(fetch_postings<hr/><small><em>__tools = search_jobs</em></small>)
+	collect_postings(collect_postings)
+	broaden_search(broaden_search)
+	analyse_batch(analyse_batch)
+	aggregate_market(aggregate_market)
+	frame_brief(frame_brief)
+	write_brief(write_brief)
+	validate_brief(validate_brief)
+	render_brief(render_brief)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> assess_request;
+	aggregate_market --> frame_brief;
+	analyse_batch --> aggregate_market;
+	ask_user --> assess_request;
+	assess_request -.-> __end__;
+	assess_request -.-> ask_user;
+	assess_request -.-> plan_search;
+	broaden_search --> fetch_postings;
+	collect_postings -.-> aggregate_market;
+	collect_postings -.-> analyse_batch;
+	collect_postings -.-> broaden_search;
+	fetch_postings --> collect_postings;
+	frame_brief -.-> render_brief;
+	frame_brief -.-> write_brief;
+	plan_search -.-> fetch_postings;
+	plan_search -.-> review_plan;
+	review_plan --> fetch_postings;
+	validate_brief -.-> render_brief;
+	validate_brief -.-> write_brief;
+	write_brief --> validate_brief;
+	render_brief --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
 ```
 
-The brief writer was evaluated live on six markets, sentence by sentence; what it got wrong and what
-changed is in [docs/evals/brief.md](docs/evals/brief.md).
+**One rule throughout: the graph decides when, the LLM reads and judges, Python counts.**
 
-**When things go wrong.** A run never crashes: it ends with a brief that says what went wrong, or stops
-where `scout resume` can continue. Python's banner at the top of the brief says why evidence is missing
-or weak (the job search failed or stopped early, too few postings, postings the LLM could not read, a
-widened place). Salaries that look hourly, monthly or mistyped are left out and counted; a requested
-currency other than the market's is named, not converted; a lead skill must be named by two employers.
-Every failure point, what you see and the test that proves it: [docs/FAILURES.md](docs/FAILURES.md).
+1. **Intake.** `assess_request` (LLM, structured output) reads the request. Python validates role,
+   place, country and currency, and decides what to ask. `ask_user` contains only `interrupt()`; answers
+   come back through `Command(resume=...)` and are re-assessed, at most 2 rounds.
+2. **Search.** `plan_search` is the model's own call to the `search_jobs` tool (a LangChain `@tool`
+   bound to the model). Python then guards it: the requested role first, no other levels, at most 3
+   titles. `review_plan` is the second pause. `fetch_postings` runs the approved call against Adzuna's
+   search endpoint, newest first, spreading pages across large markets. `collect_postings` removes
+   reposts and counts postings matching the titles.
+3. **Broaden.** Under 30 matching postings, `broaden_search` looks further back (60 days), then wider
+   (the city's region, then the country), at most twice. After that, it continues and says so.
+4. **Read.** Postings are batched, 20 per LLM call and 2 in parallel, with LangGraph's `Send` API. For
+   each posting the LLM answers: the same job? which level? which skills are written in it? A run reads
+   at most 350 postings (18 batches; `scout doctor` shows the limit).
+5. **Count.** `aggregate_market` is pure Python, and every figure keeps the ids of its postings:
+   - the evidence set: the same job at a fitting level;
+   - top employers and titles;
+   - skills named by at least two employers;
+   - a salary band from employer-disclosed salaries only, with hourly, monthly and mistyped figures
+     left out and counted;
+   - how recent the postings are.
+6. **Brief.**
+   - `frame_brief` (Python) builds the facts with their confidence and fixes the hiring-outlook label.
+   - `write_brief` (LLM, a Pydantic `BriefDraft`) picks 3–6 facts and writes the words, every number as a
+     `{placeholder}`.
+   - `validate_brief` (Python) rejects digits, number words, claims about candidates, and missing
+     required facts, then sends the draft back once with the problems.
+   - `render_brief` fills in Python's numbers, audits every figure against its postings, and writes the
+     JSON and Markdown.
+   - If the LLM cannot write a valid draft, Python's own wording of the same facts is used.
 
-**Samples.** [samples/](samples/) holds two live runs: "Data Analyst, Bangalore" (clear, straight through)
-and "Engineer, Texas" (two clarifying questions, then the plan review), each with `brief.json`, `brief.md`,
-the questions asked and the console transcript. `scripts/save_sample.py` saves a finished run there;
-`scripts/replay_from.py <thread> <node>` re-runs a finished run from an earlier step with the current code
-(LangGraph checkpoint time travel), replaying its recorded job pages instead of paying for them again.
+**State** is a `TypedDict` with Pydantic values ([src/scout/state.py](src/scout/state.py)); list
+fields that branches add to (questions and answers, readings, search attempts) use `operator.add`
+reducers. Per-run dependencies (settings, LLM clients, the job source) travel in a context object that is
+never checkpointed. The checkpointer is `SqliteSaver`, so a paused run survives a restart.
 
-**Job data.** `JOBS_SOURCE=adzuna` searches the live Adzuna API: up to 50 postings per page, newest
-first, until the plan's target is reached, with at most 8 calls per run (`ADZUNA_MAX_CALLS_PER_RUN`) and
-2.5 seconds between calls. Every live response is saved, with tracking tokens removed, to the git-ignored
-`.cache/recordings/`. `JOBS_SOURCE=offline` searches those recordings instead, with the same title and
-place rules, so development uses no API quota. `scout doctor` shows how many Adzuna calls this machine
-has made (Adzuna does not report what is left) and how recent the recordings are. If the API fails, the
-run keeps what it already fetched; a rejected key, a used-up quota or an outage stops further searching.
-A resumed run reuses the pages it already fetched instead of paying for them again, and its call budget
-carries over.
+**Models**, all on free tiers:
 
-Optional tracing: set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` in `.env` to send traces to
-[LangSmith](https://smith.langchain.com) (free Developer plan). Traces include prompts and postings.
+| Role | Models, in order |
+|---|---|
+| Intake and planning | Gemini flash-lite, then Groq gpt-oss-120b |
+| Reading postings | flash-lite, then gpt-oss-20b, paced by tokens. A rate limit or quota stops the run, resumable |
+| The brief | flash-lite, then gpt-oss-120b, then Gemini 3.8 flash (slow with structured output: last) |
 
-## Tests
+A model that answers badly gets one repair round with its rejected answer.
+
+## The brief
+
+- **Summary, insights, recommendations** (job title, salary band, skills to lead with), **hiring
+  outlook** and **run notes** (questions and answers, every search, the postings funnel, assumptions).
+- **Confidence** on every insight: high from 30 postings, medium from 10, low below. It is one level lower
+  when a finding covers under half of the postings, includes a wider area, or 20% or more could not be
+  read.
+- **Hiring outlook**, by a fixed rule on demand in the requested place:
+  - fewer than 10 employers posting in the last 30 days: *Favourable*; 10–74: *Competitive*; 75 or more:
+    *Hard to fill*;
+  - one employer with half the postings: one step easier;
+  - a senior or lead hire, or 40% or more of ads in the last 7 days (steady hiring is about 23%): one
+    step harder each;
+  - never above medium confidence: postings show demand, not candidates.
+
+  The brief prints each step.
+- **A warning banner written by Python** when the evidence is weak or missing:
+  - too few postings;
+  - a widened place;
+  - a sampled market ("we read 150 of the 1,289 ads Adzuna lists"): pace then comes from Adzuna's own
+    counts;
+  - postings the LLM could not read;
+  - a job search that failed or stopped early, never reported as "no postings".
+- **The evidence trail.** Insights cite their postings (E1, E2, ...); an appendix lists them with links
+  to the ads; an audit line reports every figure recomputed from its postings.
+
+## Known limitations
+
+- **The outlook sees demand, not supply.** Postings show employers hiring, never how many candidates
+  there are. The thresholds are calibrated on two markets. In a sampled market the employer count is a
+  lower bound.
+- **Snippets only.** Adzuna returns about 500 characters per ad, often the employer's introduction, and
+  full ads cannot be fetched without scraping. Skills are therefore thin: in the Bangalore sample, 9 of
+  44 postings name one.
+- **The LLM's words can still mix up two counts.** For example "out of 66 listed, 48 are this role",
+  when 48 is out of the 85 read (2 of 44 sentences in the [live evaluation](docs/evals/brief.md)).
+  Python checks form, not meaning; every figure is shown with its basis and postings.
+- **Relevance is an LLM judgement.** It agreed with one labeller on 84% of 82 postings
+  ([evaluation](docs/evals/reading.md)).
+- **Salary periods are inferred from magnitude** (per-currency annual floors are assumptions), and
+  currencies are never converted.
+- **Free tiers are slow and sometimes unavailable.** Runs saw HTTP 503 and 504 errors, absorbed by the
+  fallbacks. A reading quota stops the run until it resets; `scout resume` continues.
+- **Tested live on two markets only:** the free Adzuna test key allows 25 calls. Everything else runs on
+  547 offline tests and recorded data.
+- **Not built:** a web UI, a deployment, and the LangGraph Store for remembering preferences such as
+  currency across runs.
+
+## Tests and evaluations
 
 ```bash
-pytest          # offline: fake LLMs, no keys, no network; your shell's keys are hidden from tests
+pytest          # 547 tests, offline: fake LLMs and job sources, no keys, no network
 ruff check .
-python evals/intake_eval.py   # live: checks the intake prompt on the real model (~25 free calls)
-python evals/plan_eval.py     # live: checks the planner on 12 requests (12 free calls)
+python evals/intake_eval.py   # live, on the real model: the intake pause (~25 free calls)
+python evals/plan_eval.py     # live: the planner's tool calls on 12 requests
+python evals/brief_eval.py    # live: the brief's words on 6 framed markets
 ```
 
-Latest evaluations on the real model: [intake](docs/evals/intake.md) (14/14 first-round decisions,
-5/5 pause-and-resume conversations) and [planner](docs/evals/plan.md) (10/12 raw tool calls needed no
-correction at all; the guardrails removed redundant titles in the other two).
+Live results:
+
+| Evaluation | Result |
+|---|---|
+| [Intake](docs/evals/intake.md) | 14/14 first-round decisions; 5/5 pause-and-resume conversations |
+| [Planner](docs/evals/plan.md) | 10/12 raw tool calls needed no correction |
+| [Reading](docs/evals/reading.md) | 84% agreement on relevance |
+| [Brief](docs/evals/brief.md) | After the fixes it prompted: 1 of 44 sentences went beyond the facts, and 3 were wrong |
+
+## Project layout
+
+```
+src/scout/
+  graph.py, state.py, routing.py   the StateGraph, its typed state, every routing decision
+  nodes/                           clarify, search, analyse, brief: the node functions
+  tools.py                         search_jobs, the @tool the planner calls
+  sources/                         Adzuna (live, with recording) and offline replay
+  analysis/                        reposts, market numbers, the brief's facts and outlook rule
+  llm.py, prompts.py               model chains with fallbacks, every prompt
+  report.py, evidence.py           the brief's checks and rendering; the appendix and the audit
+  cli.py                           scout run / resume / evidence / graph / doctor
+scripts/   save_sample.py (samples/ from a run), replay_from.py (re-run from a checkpoint)
+evals/     live evaluations;  docs/  decisions, failure modes, evaluation results
+```
 
 ## Data and terms
 
-Job and salary data: [The Adzuna API](https://www.adzuna.co.uk/). This is a non-commercial evaluation
-project using Adzuna's free tier; commercial use would need a licence from Adzuna. Free-tier Gemini
-requests may be used by Google to improve its products, so do not send confidential data.
+Job and salary data: [Jobs](https://www.adzuna.co.uk/) by Adzuna, through the Adzuna API's search
+endpoint only. No scraping, and no Adzuna aggregate or salary products: every figure is computed here
+from individual postings. This is a non-commercial evaluation project on Adzuna's free tier; commercial
+use would need a licence from Adzuna. Raw Adzuna responses are not redistributed (recordings are
+git-ignored). Free-tier Gemini requests may be used by Google to improve its products, so do not send
+confidential data. Optional tracing to LangSmith (`LANGSMITH_TRACING=true`) includes prompts and
+postings, so it is off by default.

@@ -21,3 +21,10 @@ def test_every_test_cited_in_the_failure_matrix_exists():
             if not re.search(rf"^def {name}\(", source, re.MULTILINE):
                 missing.append(f"{path}::{name}")
     assert cited > 30 and missing == []
+
+
+def test_the_readme_graph_is_the_one_the_code_builds():
+    from scout.graph import mermaid
+
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert mermaid().strip() in readme, "regenerate it with: scout graph"

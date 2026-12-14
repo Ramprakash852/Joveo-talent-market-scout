@@ -41,13 +41,12 @@ from scout.models import (
     Brief,
     BriefFrame,
     Funnel,
-    HiringRequest,
-    MarketStats,
     Posting,
     PostingReading,
     RequestOverrides,
     SearchPlan,
 )
+from scout.progress import batch_total, step_lines, titles_text
 from scout.report import all_values, fill
 from scout.sources import OfflineSource, make_job_source
 from scout.sources.adzuna import CallCounter
@@ -142,14 +141,12 @@ def _config(settings: Settings, thread_id: str) -> dict[str, Any]:
     }
 
 
+STYLE = {"info": "cyan", "warn": "yellow", "note": "dim"}
+
+
 def _stream(graph: Any, payload: Any, config: dict[str, Any], context: ScoutContext) -> None:
     """Run (or continue) the graph, printing each node as it finishes."""
     funnel = (graph.get_state(config).values or {}).get("funnel")  # on resume: the saved one
-
-    def batches() -> int | None:
-        distinct = (funnel.unique - funnel.reposts) if funnel else 0
-        return math.ceil(distinct / context.settings.batch_size) if distinct else None
-
     for part in graph.stream(
         payload,
         config,
@@ -169,143 +166,11 @@ def _stream(graph: Any, payload: Any, config: dict[str, Any], context: ScoutCont
                 console.print(Text.assemble(("  ✓ ", "green"), node, (note, "dim")))
                 if isinstance(update, dict) and isinstance(update.get("funnel"), Funnel):
                     funnel = update["funnel"]
-                if node == "analyse_batch":
-                    _describe_batch(update, batches())
-                else:
-                    _describe(update)
+                total = batch_total(funnel, context.settings.batch_size)
+                for text, kind in step_lines(node, update, total):
+                    console.print(Text(f"    {text}", style=STYLE[kind]))
         elif part["type"] == "custom":
             console.print(Text(f"    {part['data']}", style="dim"))
-
-
-def _describe(update: Any) -> None:
-    """Show what a node decided, where the user should see it (e.g. how the request was read)."""
-    if not isinstance(update, dict):
-        return
-    request = update.get("request")
-    if isinstance(request, HiringRequest):
-        console.print(
-            Text(
-                f"    Understood: {request.role} · {request.location} ({request.location_scope}), "
-                f"{request.market.name} · seniority {request.seniority} · work mode {request.work_mode} "
-                f"· {request.currency}",
-                style="cyan",
-            )
-        )
-    plan = update.get("search_plan")
-    if isinstance(plan, SearchPlan):
-        console.print(Text(f"    Plan: {_plan_line(plan)}", style="cyan"))
-    for attempt in update.get("search_attempts") or []:
-        console.print(
-            Text(
-                f"    Searched {attempt.source}, {attempt.where} ({attempt.scope}), "
-                f"last {attempt.max_days_old} days: {attempt.new_postings} postings not seen before",
-                style="cyan",
-            )
-        )
-        for query in attempt.queries:
-            if query.skipped or query.error:
-                detail = query.skipped or f"failed: {query.error}"
-            else:
-                detail = f"{query.fetched} of {query.total_matches} matches (pages {query.pages})"
-            console.print(Text(f"      {query.title}: {detail}", style="cyan"))
-    funnel = update.get("funnel")
-    if update.get("search_attempts") and funnel is not None:
-        distinct = funnel.unique - funnel.reposts
-        console.print(
-            Text(
-                f"    Postings so far: {distinct} distinct ({funnel.fetched} fetched, "
-                f"{funnel.reposts} reposts); {funnel.relevant_prescreen} match the job titles",
-                style="cyan",
-            )
-        )
-    for error in update.get("fetch_errors") or []:
-        console.print(Text(f"    search problem: {error}", style="yellow"))
-    market = update.get("market")
-    if isinstance(market, MarketStats):
-        _describe_market(market)
-    for assumption in update.get("assumptions") or []:
-        console.print(Text(f"    assumption: {assumption}", style="dim"))
-    _describe_brief(update)
-
-
-def _describe_brief(update: dict[str, Any]) -> None:
-    """The brief steps: what Python decided, which model wrote, and why a draft was rejected."""
-    frame = update.get("brief_frame")
-    if isinstance(frame, BriefFrame):
-        o = frame.outlook
-        console.print(
-            Text(
-                f"    Outlook: {o.label} ({o.confidence} confidence) · evidence {frame.evidence_status} "
-                f"· {len(frame.facts)} facts for the LLM to choose from",
-                style="cyan",
-            )
-        )
-        if frame.banner:
-            console.print(Text(f"    {frame.banner}", style="yellow"))
-    if "brief_writer" in update:
-        if update.get("brief_writer"):
-            attempt = update.get("brief_attempts", 1)
-            console.print(Text(f"    Draft {attempt} written by {update['brief_writer']}", style="cyan"))
-        elif update.get("brief_failure"):
-            console.print(Text(f"    {update['brief_failure']}", style="yellow"))
-    if update.get("brief_valid") is False and update.get("validation_errors"):
-        errors = update["validation_errors"]
-        more = f" (+{len(errors) - 3} more)" if len(errors) > 3 else ""
-        console.print(Text(f"    Draft rejected: {'; '.join(errors[:3])}{more}", style="yellow"))
-    if update.get("brief_source"):
-        console.print(Text(f"    Brief ready (words: {update['brief_source']})", style="cyan"))
-
-
-def _describe_batch(update: Any, total: int | None) -> None:
-    """One line per batch read: progress at scale, and which model did the reading (D68)."""
-    if not isinstance(update, dict):
-        return
-    number = (update.get("analysed_batches") or [0])[0] + 1
-    label = f"batch {number} of {total}" if total else f"batch {number}"
-    if update.get("unread_ids"):
-        unread = len(update["unread_ids"])
-        console.print(
-            Text(f"    {label}: could not read {unread} postings (no valid answer)", style="yellow")
-        )
-        return
-    readings = update.get("readings") or []
-    same = sum(PostingReading.model_validate(r).same_job for r in readings)
-    model = (update.get("batch_models") or ["?"])[0]
-    console.print(
-        Text(f"    Read {label}: {len(readings)} postings, {same} the same job ({model})", style="cyan")
-    )
-
-
-def _describe_market(market: MarketStats) -> None:
-    lines = [
-        f"Read {market.read} of {market.distinct} postings: {market.same_job} the same job, "
-        f"{market.evidence} at the requested level",
-        f"Skills named in {market.skills_named_in} of {market.evidence}: "
-        + (", ".join(f"{s.name} ({s.postings})" for s in market.skills[:6]) or "none"),
-    ]
-    band = market.salary
-    if band:
-        lines.append(
-            f"Salary from {band.disclosed} employer-disclosed figures: {band.low:,.0f} - {band.high:,.0f} "
-            f"{band.currency} ({band.basis}), median {band.median:,.0f}, confidence {band.confidence}"
-        )
-    else:
-        lines.append(f"Salary: {market.salary_disclosed} employer-disclosed figures, too few for a band")
-    if len(market.read_by) > 1:  # a fallback model read some batches: say so
-        lines.append("Batches read by: " + ", ".join(f"{m} ({n})" for m, n in sorted(market.read_by.items())))
-    for line in lines:
-        console.print(Text(f"    {line}", style="cyan"))
-
-
-def _titles_text(plan: SearchPlan) -> str:
-    return " · ".join(f"{q.title}{'' if q.match == 'title' else ' (keywords)'}" for q in plan.queries)
-
-
-def _plan_line(plan: SearchPlan) -> str:
-    return (
-        f"{_titles_text(plan)} | {plan.where} ({plan.scope}) | last {plan.max_days_old} days "
-        f"| target {plan.target_postings} postings"
-    )
 
 
 def _choose(prompt: str, allowed: set[str], hint: str) -> str:
@@ -320,7 +185,7 @@ def _review(payload: dict[str, Any]) -> dict[str, Any]:
     plan = SearchPlan.model_validate(payload["plan"])
     max_titles = payload.get("max_titles", 3)
     table = Table(show_header=False, box=None, padding=(0, 1))
-    table.add_row(Text("Titles", style="bold"), Text(_titles_text(plan)))
+    table.add_row(Text("Titles", style="bold"), Text(titles_text(plan)))
     table.add_row(Text("Where", style="bold"), Text(f"{plan.where} ({plan.scope})"))
     table.add_row(Text("Window", style="bold"), Text(f"last {plan.max_days_old} days"))
     table.add_row(Text("Target", style="bold"), Text(f"up to {plan.target_postings} postings"))
