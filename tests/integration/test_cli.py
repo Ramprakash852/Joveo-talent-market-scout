@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 import scout.cli as cli
 from scout import graph as graph_module
-from scout.models import Brief
+from scout.models import Brief, HiringPlan
 from tests.fakes import assessment, clear_bundle, default_planner, fake_bundle, fake_model, question
 
 runner = CliRunner()
@@ -36,6 +36,14 @@ def test_run_executes_end_to_end_and_saves_the_brief(use_settings):
     brief = Brief.model_validate_json((folder / "brief.json").read_text(encoding="utf-8"))
     assert brief.request.role == "Data Analyst" and brief.evidence_status == "none"  # the fake finds nothing
     assert (folder / "brief.md").read_text(encoding="utf-8").startswith("# Talent market brief")
+    plan = HiringPlan.model_validate_json((folder / "hiring_plan.json").read_text(encoding="utf-8"))
+    assert plan.must_haves == [] and "No postings for this job were found" in " ".join(plan.caveats)
+    assert (
+        (folder / "hiring_plan.md")
+        .read_text(encoding="utf-8")
+        .startswith("# Draft hiring plan: Data Analyst")
+    )
+    assert "a draft hiring_plan.md" in result.output
 
 
 def test_request_with_markup_characters_is_printed_safely(use_settings):

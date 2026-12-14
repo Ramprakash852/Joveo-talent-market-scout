@@ -69,6 +69,8 @@ configuration, `3` stopped without a brief (e.g. an unsupported country), `130` 
 | A crash anywhere | Checkpoint after every step; `scout resume` continues | `integration/test_cli.py::test_resume_continues_a_crashed_run` |
 | Unknown thread id | A one-line error | `integration/test_cli.py::test_resume_unknown_thread` |
 | A country Adzuna does not cover | Asks for a covered one, then stops (exit 3) | `integration/test_intake.py::test_unsupported_market_is_asked_then_stops_with_a_clear_reason` |
+| A brief with no evidence, then its hiring plan | The draft plan says no postings were found, lists no must-haves and keeps the brief's banner | `unit/test_hiring_plan.py::test_no_evidence_gives_an_honest_empty_plan`, `…::test_a_plan_is_a_draft_and_carries_the_brief_banner_first` |
+| A brief saved before employer counts (D84) | Its hiring plan still builds, from posting counts | `unit/test_hiring_plan.py::test_a_brief_saved_before_employer_counts_still_gets_a_plan` |
 
 ## Known gaps (not handled)
 

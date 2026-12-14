@@ -38,6 +38,7 @@ from scout.config import REPO_ROOT, SECRET_FIELDS, Settings, load_settings
 from scout.errors import ScoutError, ThreadNotFoundError
 from scout.evidence import disclosed_pay, newest_first, place_of, safe_link, why_left_out
 from scout.graph import build_graph, mermaid, open_checkpointer
+from scout.hiring_plan import hiring_plan, plan_markdown
 from scout.llm import build_llms, enable_llm_cache, model_name, ping
 from scout.log import configure_logging, scrub
 from scout.memory import forget, open_store, remembered_lines
@@ -296,7 +297,12 @@ def _show_outcome(graph: Any, config: dict[str, Any], thread_id: str, settings: 
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "brief.json").write_text(brief.model_dump_json(indent=2) + "\n", encoding="utf-8")
         (folder / "brief.md").write_text(markdown, encoding="utf-8")
-        console.print(Text(f"\nSaved {folder / 'brief.json'} and brief.md", style="dim"))
+        plan = hiring_plan(brief)  # the next step: a draft plan from the brief's own figures (D94)
+        (folder / "hiring_plan.json").write_text(plan.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        (folder / "hiring_plan.md").write_text(plan_markdown(plan, thread_id), encoding="utf-8")
+        console.print(
+            Text(f"\nSaved {folder / 'brief.json'}, brief.md and a draft hiring_plan.md", style="dim")
+        )
     console.print(f"[dim]thread {thread_id}[/dim]")
 
 

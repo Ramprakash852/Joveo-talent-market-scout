@@ -1,9 +1,13 @@
-"""A minimal local web UI for the same agent (Streamlit). Start it with: scout web
+"""A local web UI for the same agent (Streamlit). Start it with: scout web
 
 Only a front end: it drives the same compiled graph, SQLite checkpointer and nodes as the CLI. It
 starts a run, shows each step as it finishes, answers the two pauses with Command(resume=...) and
-renders the finished brief. Runs on localhost only (no deployment: a public page would spend the
-API keys' quota). Keys stay on the server side; the browser never sees them.
+renders the finished brief and a draft hiring plan. Runs on localhost only (no deployment: a public
+page would spend the API keys' quota). Keys stay on the server side; the browser never sees them.
+
+The layout borrows the card patterns of an AI recruiting agent (D94): a role card with what the agent
+understood, each finished pause as a card of what was picked, and a check of the search, with its
+cost, before it runs.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ from pydantic import ValidationError
 
 from scout import web_support as ws
 from scout.errors import ScoutError
+from scout.hiring_plan import hiring_plan, plan_markdown
 from scout.log import scrub
 from scout.memory import forget, remembered_lines
 from scout.models import Brief, Funnel, RequestOverrides, SearchPlan
@@ -48,12 +53,16 @@ def _context(source: str, cache_dir: str):
     return ws.make_context(_settings(), source)
 
 
+def _calls_made(settings) -> int:
+    return CallCounter(settings.cache_dir / "adzuna_calls.json").read().get("total", 0)
+
+
 def _sidebar(settings) -> str | None:
     """The data source (None until a live search is confirmed) and saved-run controls."""
     with st.sidebar:
         st.header("Talent Market Scout")
         source = st.radio("Job data", list(SOURCES), format_func=SOURCES.get, key="source")
-        calls = CallCounter(settings.cache_dir / "adzuna_calls.json").read().get("total", 0)
+        calls = _calls_made(settings)
         ready: str | None = source
         if source == "offline":
             saved = ws.saved_search_lines(settings.offline_dir)
@@ -93,6 +102,29 @@ def _show_steps(steps: list[tuple[str, list[tuple[str, str]]]]) -> None:
         st.markdown(f"✓ **{node}**")
         for text, kind in lines:
             st.caption(ws.no_math(f"{ICON[kind]}{text}"))
+
+
+def _role_card(snapshot, thread: str) -> None:
+    """What the agent understood, where each value came from, and where the run is."""
+    values = snapshot.values or {}
+    with st.container(border=True):
+        top = st.columns([3, 2])
+        top[0].markdown("**Role details**")
+        top[1].caption(f"{ws.run_status(snapshot)} · run `{thread}`")
+        rows = ws.role_card(values)
+        for column, (label, value, tag) in zip(st.columns(len(rows)), rows, strict=True):
+            column.caption(label)
+            column.markdown(ws.no_math(value) or "—")
+            if tag:
+                column.badge(tag, color="gray")
+        answered = ws.answered_lines(values)
+        searched = ws.approved_search(values)
+        if answered or searched:
+            with st.expander("What you decided", expanded=False):
+                for line in answered:
+                    st.markdown(f"- {ws.no_math(line)}")
+                if searched:
+                    st.markdown(f"- Search: {ws.no_math(searched)}")
 
 
 def _run(graph, payload: Any, thread: str, source: str | None) -> None:
@@ -186,24 +218,31 @@ def _clarify(graph, pending, thread: str, source: str | None) -> None:
 
 
 def _review(graph, pending, thread: str, source: str | None) -> None:
+    """The search card: check the search, change it, see what it can cost, then run it."""
     plan = SearchPlan.model_validate(pending.value["plan"])
-    st.subheader("Search plan: review before any search")
-    st.caption(plan_line(plan))
+    max_titles = pending.value.get("max_titles", 3)
     windows = sorted({*ws.WINDOWS, plan.max_days_old})
-    with st.form(f"review-{pending.id}"):
-        titles = st.text_input(
-            f"Job titles, comma-separated (up to {pending.value.get('max_titles', 3)})",
-            value=", ".join(plan.titles()),
-            key=f"titles-{pending.id}",
-        )
-        a, b, c = st.columns(3)
-        where = a.text_input("Where", value=plan.where, key=f"where-{pending.id}")
-        scopes = ["city", "region", "country"]
-        scope = b.selectbox("Scope", scopes, index=scopes.index(plan.scope), key=f"scope-{pending.id}")
-        days = c.selectbox(
-            "Window (days)", windows, index=windows.index(plan.max_days_old), key=f"days-{pending.id}"
-        )
-        approved = st.form_submit_button("Search with this plan", type="primary")
+    with st.container(border=True):
+        st.subheader("Check the search before it runs")
+        st.caption(ws.no_math(plan_line(plan)))
+        with st.form(f"review-{pending.id}", border=False):
+            titles = st.multiselect(
+                f"Job titles (up to {max_titles}): remove one, or type a new one",
+                plan.titles(),
+                default=plan.titles(),
+                max_selections=max_titles,
+                accept_new_options=True,
+                key=f"titles-{pending.id}",
+            )
+            a, b, c = st.columns(3)
+            where = a.text_input("Where", value=plan.where, key=f"where-{pending.id}")
+            scopes = ["city", "region", "country"]
+            scope = b.selectbox("Scope", scopes, index=scopes.index(plan.scope), key=f"scope-{pending.id}")
+            days = c.selectbox(
+                "Window (days)", windows, index=windows.index(plan.max_days_old), key=f"days-{pending.id}"
+            )
+            st.caption(ws.cost_line(source, _settings(), _calls_made(_settings())))
+            approved = st.form_submit_button("Search", type="primary")
     if approved:
         resume = {pending.id: ws.plan_edits(plan, titles, where, scope, days)}
         _run(graph, Command(resume=resume), thread, source)
@@ -221,8 +260,12 @@ def _outcome(values: dict[str, Any], thread: str) -> None:
         return
     if brief.banner:
         st.warning(brief.banner)
+    for column, (label, value, hint) in zip(st.columns(4), ws.headline(brief), strict=True):
+        column.metric(label, value, help=hint, border=True)
     body, notes = ws.brief_sections(markdown)
-    tabs = st.tabs(["Brief", f"Evidence ({len(brief.evidence)})", "Run notes", "JSON"])
+    plan = hiring_plan(brief)  # the next step: a draft from the brief's own figures (D94)
+    plan_md = plan_markdown(plan, thread)
+    tabs = st.tabs(["Brief", f"Evidence ({len(brief.evidence)})", "Hiring plan (draft)", "Run notes", "JSON"])
     with tabs[0]:
         st.markdown(ws.no_math(body))
     with tabs[1]:
@@ -232,14 +275,17 @@ def _outcome(values: dict[str, Any], thread: str) -> None:
             column_config={"Link": st.column_config.LinkColumn("Link", display_text="ad")},
         )
     with tabs[2]:
-        st.markdown(ws.no_math(notes))
+        st.markdown(ws.no_math(plan_md))
     with tabs[3]:
+        st.markdown(ws.no_math(notes))
+    with tabs[4]:
         st.json(brief.model_dump(mode="json"), expanded=False)
-    a, b = st.columns(2)
+    a, b, c = st.columns(3)
     a.download_button(
         "Download brief.json", brief.model_dump_json(indent=2), f"brief-{thread}.json", key="dl_json"
     )
     b.download_button("Download brief.md", markdown, f"brief-{thread}.md", key="dl_md")
+    c.download_button("Download hiring_plan.md", plan_md, f"hiring_plan-{thread}.md", key="dl_plan")
 
 
 def main() -> None:
@@ -253,11 +299,11 @@ def main() -> None:
         st.caption("A hiring request in, an evidence-backed talent market brief out.")
         _start(graph, source)
         return
-    st.caption(f"Run `{thread}`")
     snapshot = graph.get_state(ws.run_config(settings, thread))
     if snapshot.created_at is None:
         st.error(f"No saved run with thread id {thread!r}.")
         return
+    _role_card(snapshot, thread)
     steps = st.session_state.get("steps", {}).get(thread)
     if steps:
         with st.expander("What the agent did", expanded=False):

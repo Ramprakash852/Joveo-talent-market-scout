@@ -56,11 +56,16 @@ scout web                              # the same agent in a local web page (nee
 
 **The web UI** (`scout web`, Streamlit) is a front end for the same graph and checkpointer, with no agent
 logic of its own:
-- the clarifying questions appear as a form, with the default pre-selected, and the plan review as
-  editable fields;
+- a role card shows what the agent understood (role, place, level, work mode, currency), which values
+  were remembered or not specified, and where the run is;
+- the clarifying questions appear as a form, with the default pre-selected; answered ones stay as a
+  "What you decided" card;
+- the plan review is a "Check the search before it runs" card: the job titles as chips you can remove
+  or add, the place, scope and window, and the most the search can cost (Adzuna calls, or free offline);
 - each step shows as it finishes;
-- the brief comes with tabs for the evidence table (with links to the ads), the run notes and the JSON,
-  plus downloads;
+- the brief opens with four headline figures (outlook, postings for this job, employers, median pay),
+  then tabs for the brief, the evidence table (with links to the ads), a draft hiring plan, the run
+  notes and the JSON, plus downloads;
 - the sidebar chooses the data: offline recordings by default (it lists the searches saved for
   offline), and live Adzuna only after you tick a confirmation;
 - a run can be reopened by its thread id, even mid-pause.
@@ -77,7 +82,8 @@ The run pauses at most twice:
 You can close the terminal at either pause and run `scout resume <thread>` later. The questions are read
 back from the checkpoint, not regenerated, and nothing already fetched or read is paid for twice.
 
-The brief prints in the terminal and is saved to `runs/<thread>/brief.json` and `brief.md`. Exit codes:
+The brief prints in the terminal and is saved to `runs/<thread>/brief.json` and `brief.md`, with a draft
+`hiring_plan.md` (and `.json`) next to it (see [The hiring plan](#the-hiring-plan-a-draft)). Exit codes:
 `0` a brief, `1` an error (resumable), `2` usage or configuration, `3` stopped without a brief (e.g. a
 country Adzuna does not cover), `130` interrupted.
 
@@ -223,6 +229,22 @@ A model that answers badly gets one repair round with its rejected answer.
 - **The evidence trail.** Insights cite their postings (E1, E2, ...); an appendix lists them with links
   to the ads; an audit line reports every figure recomputed from its postings.
 
+## The hiring plan (a draft)
+
+The brief answers "what does this market look like"; a recruiter's next step is setting up the role.
+`hiring_plan.md` rearranges the brief's own figures into that step, in Python with no LLM, so it adds no
+number the audit has not checked:
+- the title, the titles employers use, the place, work mode and pay;
+- a screening bar: **must-haves** are the brief's lead skills (named by two or more employers, at most
+  four); **nice-to-haves** are the other skills, those named by the most employers first, each with its
+  posting and employer counts and E-numbers;
+- the level mix where postings state one;
+- what the outlook label means for the plan (for example, for *Hard to fill*: budget above the median,
+  with how many salaries that median rests on).
+
+It carries the brief's banner and says it is a draft to check and edit. It is built from a finished
+brief, not by a graph node, so any saved run gets one and it cannot disagree with its brief (D94).
+
 ## Known limitations
 
 - **The outlook sees demand, not supply.** Postings show employers hiring, never how many candidates
@@ -241,14 +263,14 @@ A model that answers badly gets one repair round with its rejected answer.
 - **Free tiers are slow and sometimes unavailable.** Runs saw HTTP 503 and 504 errors, absorbed by the
   fallbacks. A reading quota stops the run until it resets; `scout resume` continues.
 - **Tested live on two markets only:** the free Adzuna test key allows 25 calls. Everything else runs on
-  587 offline tests and recorded data.
+  606 offline tests and recorded data.
 - **Not built:** a deployment (a public page would spend the API keys' quota). The web UI is local only,
   and the Store keeps one user per machine; a deployment would key it by the signed-in user.
 
 ## Tests and evaluations
 
 ```bash
-pytest          # 587 tests, offline: fake LLMs and job sources, no keys, no network
+pytest          # 606 tests, offline: fake LLMs and job sources, no keys, no network
 ruff check .
 python evals/intake_eval.py   # live, on the real model: the intake pause (~25 free calls)
 python evals/plan_eval.py     # live: the planner's tool calls on 12 requests
@@ -276,6 +298,7 @@ src/scout/
   analysis/                        reposts, market numbers, the brief's facts and outlook rule, fx rates
   llm.py, prompts.py               model chains with fallbacks, every prompt
   report.py, evidence.py           the brief's checks and rendering; the appendix and the audit
+  hiring_plan.py                   a draft hiring plan from a finished brief (no LLM, no new figure)
   progress.py                      what each step decided, as lines: shared by the CLI and the web UI
   cli.py                           scout run / resume / evidence / prefs / graph / web / doctor
   web.py, web_support.py           the local web UI (Streamlit) and its tested form logic

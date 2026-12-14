@@ -11,12 +11,16 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from scout.analysis.framing import money, number
+from scout.analysis.fx import about
 from scout.config import Settings, load_settings
 from scout.graph import build_graph, open_checkpointer
 from scout.llm import build_llms, enable_llm_cache
 from scout.log import configure_logging
 from scout.memory import open_store
-from scout.models import Brief, SearchPlan
+from scout.models import Brief, HiringRequest, QAPair, SearchPlan
+from scout.progress import plan_line
+from scout.report import place_and_country
 from scout.sources import make_job_source
 from scout.sources.offline import saved_searches
 from scout.state import ScoutContext
@@ -76,10 +80,14 @@ def clarification_answers(
     return {"answers": answers}
 
 
-def plan_edits(plan: SearchPlan, titles: str, where: str, scope: str, days: int) -> dict[str, Any]:
-    """Only what the user changed ({} approves the plan as it is), as the review pause expects."""
+def plan_edits(
+    plan: SearchPlan, titles: Sequence[str] | str, where: str, scope: str, days: int
+) -> dict[str, Any]:
+    """Only what the user changed ({} approves the plan as it is), as the review pause expects.
+    `titles`: the chips the user kept or typed, or a comma-separated string."""
     edits: dict[str, Any] = {}
-    new_titles = [t.strip() for t in titles.split(",") if t.strip()]
+    chips = titles.split(",") if isinstance(titles, str) else titles
+    new_titles = list(dict.fromkeys(t.strip() for t in chips if t.strip()))
     if new_titles and new_titles != plan.titles():
         edits["titles"] = new_titles
     if where.strip() and where.strip() != plan.where:
@@ -118,6 +126,100 @@ def evidence_rows(brief: Brief) -> list[dict[str, Any]]:
             "Link": e.url or "",
         }
         for e in brief.evidence
+    ]
+
+
+# --- Cards in the style of Joveo's own agent (D94) ---------------------------------------------
+def role_card(values: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+    """(label, value, where it came from) for the role card: what the agent understood. A value
+    the user did not give is tagged "remembered" (the Store, D93) or "not specified"."""
+    request = values.get("request")
+    if not isinstance(request, HiringRequest):
+        return [("Request", str(values.get("raw_request", "")), "being read")]
+    said = list(values.get("assumptions") or [])
+
+    def tag(prefix: str) -> str:
+        note = next((a for a in said if a.startswith(prefix)), "")
+        if "remembered" in note:
+            return "remembered"
+        return "not specified" if "not specified" in note or "local currency" in note else ""
+
+    return [
+        ("Role", request.role, ""),
+        ("Place", f"{place_and_country(request)} ({request.location_scope})", tag("Country:")),
+        ("Level", request.seniority, tag("Seniority:")),
+        ("Work mode", request.work_mode, tag("Work mode:")),
+        ("Currency", request.currency, tag("Currency:")),
+    ]
+
+
+def run_status(snapshot: Any) -> str:
+    if snapshot.interrupts:
+        kind = snapshot.interrupts[0].value.get("kind")
+        return (
+            "Waiting for your answers" if kind == "clarification" else "Waiting for you to check the search"
+        )
+    if snapshot.next:
+        return "Stopped: its progress is saved"
+    values = snapshot.values or {}
+    if values.get("abort_reason"):
+        return "Stopped"
+    return "Brief ready" if isinstance(values.get("brief"), Brief) else "Working"
+
+
+def answered_lines(values: Mapping[str, Any]) -> list[str]:
+    """The questions already answered, as a card shows them: "Which engineer? → Software Engineer"."""
+    lines = []
+    for qa in values.get("qa_log") or []:
+        qa = QAPair.model_validate(qa)
+        lines.append(f"{qa.question} → {qa.answer}" + (" (the default)" if qa.used_default else ""))
+    return lines
+
+
+def approved_search(values: Mapping[str, Any]) -> str | None:
+    """The search that ran, and who approved it; None before the search was approved."""
+    plan = values.get("search_plan")
+    if not isinstance(plan, SearchPlan) or not values.get("search_attempts"):
+        return None
+    said = list(values.get("assumptions") or [])
+    edited = next((a for a in said if a.startswith("Search plan edited by the user")), None)
+    if edited:
+        who = "edited and approved by you"
+    elif "Search plan reviewed and approved by the user" in said:
+        who = "approved by you"
+    else:
+        who = "approved automatically (plan review skipped)"
+    return f"{plan_line(plan)} — {who}"
+
+
+def cost_line(source: str | None, settings: Settings, calls_made: int) -> str:
+    """The most the search can cost, shown before it runs."""
+    if source == "adzuna":
+        return (
+            f"At most {settings.adzuna_max_calls_per_run} Adzuna API calls for this run, broadening "
+            f"included (its budget). This machine has made {calls_made} so far."
+        )
+    return "Free: an offline replay of saved ads, no API calls."
+
+
+def headline(brief: Brief) -> list[tuple[str, str, str]]:
+    """(label, value, help) for the figures shown above the brief; all are the brief's own."""
+    market, outlook = brief.market, brief.hiring_outlook
+    band, converted = brief.recommendations.salary_band, brief.recommendations.salary_band_converted
+    if band is not None:
+        pay = money(band.median, band.currency)
+        pay_help = f"median of {band.disclosed} employer-disclosed salaries"
+        if converted is not None:
+            in_theirs = about(converted.median, converted.currency)
+            pay_help += f"; about {in_theirs} at the ECB rates of {converted.rates_date}"
+    else:
+        pay, pay_help = "not disclosed", "too few postings disclose a salary"
+    floor = "at least " if market.listed_matches else ""  # a sampled market: counts are of the sample
+    return [
+        ("Hiring outlook", outlook.label, f"{outlook.confidence} confidence"),
+        ("Postings for this job", number(market.evidence), f"of the {number(market.read)} read"),
+        ("Employers hiring", f"{floor}{number(market.employers)}", "in those postings"),
+        ("Median pay", pay, pay_help),
     ]
 
 

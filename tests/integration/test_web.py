@@ -69,23 +69,63 @@ def test_the_start_page_defaults_to_free_offline_data_and_live_needs_a_confirmat
     assert "Live searches spend Adzuna API calls" in page.sidebar.warning[0].value
 
 
+def card_text(app) -> str:
+    return " ".join(str(m.value) for m in app.markdown) + " " + " ".join(str(c.value) for c in app.caption)
+
+
 def test_a_run_through_both_pauses_to_the_brief(page):
     page.text_input(key="request").input("Engineer, Texas")
     labelled(page, "Start").click().run()
     assert page.subheader[0].value == "I need 2 detail(s) before searching"
     assert [r.value for r in page.radio if r.key.startswith("pick-")] == ["Software Engineer", "All of Texas"]
+    assert "Waiting for your answers" in card_text(page)  # the role card, before anything is settled
 
     labelled(page, "Continue").click().run()  # the defaults, as pressing Enter in the CLI
-    assert page.subheader[0].value == "Search plan: review before any search"
-    assert page.text_input[0].value == "Software Engineer"
+    assert page.subheader[0].value == "Check the search before it runs"
+    assert page.multiselect[0].value == ["Software Engineer"]  # the titles, as chips
+    text = card_text(page)
+    assert "Waiting for you to check the search" in text
+    assert "Software Engineer" in text and "Texas, United States (region)" in text  # the role card
+    assert "Which engineer? → Software Engineer" in text  # the answered card
+    assert "Free: an offline replay of saved ads, no API calls." in text  # the cost, before it runs
 
-    labelled(page, "Search with this plan").click().run()
+    labelled(page, "Search").click().run()
     assert not page.exception
     tabs = [t.label for t in page.tabs]
-    assert tabs[0] == "Brief" and tabs[1].startswith("Evidence (") and tabs[2:] == ["Run notes", "JSON"]
-    brief = "".join(m.value for m in page.markdown)
-    assert "Talent market brief: Software Engineer in Texas, United States" in brief
-    assert "Which engineer? → Software Engineer" in brief  # the answers reached the run notes
+    assert tabs[0] == "Brief" and tabs[1].startswith("Evidence (")
+    assert tabs[2:] == ["Hiring plan (draft)", "Run notes", "JSON"]
+    assert [m.label for m in page.metric] == [
+        "Hiring outlook",
+        "Postings for this job",
+        "Employers hiring",
+        "Median pay",
+    ]
+    text = card_text(page)
+    assert "Brief ready" in text
+    assert "Search: Software Engineer" in text and "approved by you" in text
+    assert "Talent market brief: Software Engineer in Texas, United States" in text
+    assert "Which engineer? → Software Engineer" in text  # the answers reached the run notes
+    assert "# Draft hiring plan: Software Engineer" in text  # the plan tab, from the brief's own figures
+
+
+def test_the_search_card_takes_new_titles_as_chips_and_says_it_was_edited(page):
+    page.text_input(key="request").input("Engineer, Texas")
+    labelled(page, "Start").click().run()
+    labelled(page, "Continue").click().run()
+    page.multiselect[0].set_value(["Software Engineer", "Backend Engineer"])  # in the form: sent on submit
+    labelled(page, "Search").click().run()
+    assert not page.exception
+    text = card_text(page)
+    assert "Software Engineer, Backend Engineer" in text and "edited and approved by you" in text
+
+
+def test_the_search_card_shows_the_live_budget(page, settings):
+    page.sidebar.radio(key="source").set_value("adzuna").run()
+    page.sidebar.checkbox(key="live_ok").check().run()
+    page.text_input(key="request").input("Engineer, Texas")
+    labelled(page, "Start").click().run()
+    labelled(page, "Continue").click().run()
+    assert f"At most {settings.adzuna_max_calls_per_run} Adzuna API calls for this run" in card_text(page)
 
 
 def test_a_saved_run_can_be_reopened_by_its_thread_id(page):

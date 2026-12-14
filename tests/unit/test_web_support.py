@@ -3,16 +3,23 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
-from scout.models import EvidencePosting, JobQuery, SearchPlan
+from scout.models import ConvertedPay, EvidencePosting, HiringRequest, JobQuery, QAPair, SearchPlan
 from scout.web_support import (
     OTHER,
+    answered_lines,
+    approved_search,
     brief_sections,
     clarification_answers,
+    cost_line,
     default_option,
     evidence_rows,
+    headline,
     no_math,
     plan_edits,
+    role_card,
+    run_status,
 )
 
 QUESTIONS = [
@@ -50,6 +57,14 @@ def test_an_unchanged_plan_is_approved_and_edits_carry_only_what_changed():
         "titles": ["Software Engineer"], "where": "Austin", "scope": "city", "max_days_old": 60,
     }  # fmt: skip
     assert plan_edits(PLAN, " , ", "  ", "region", 30) == {}  # blank fields keep the plan
+
+
+def test_the_title_chips_edit_the_plan_as_the_comma_separated_text_did():
+    assert plan_edits(PLAN, ["Software Engineer", "Software Developer"], "Texas", "region", 30) == {}
+    assert plan_edits(
+        PLAN, ["Software Engineer", " Backend Engineer ", "Backend Engineer"], "Texas", "region", 30
+    ) == {"titles": ["Software Engineer", "Backend Engineer"]}
+    assert plan_edits(PLAN, [], "Texas", "region", 30) == {}  # no chip left: keep the plan's titles
 
 
 def test_the_brief_is_split_from_its_run_notes_and_the_appendix_becomes_a_table():
@@ -92,3 +107,102 @@ def test_the_progress_line_counts_one_repost_in_the_singular():
 
     assert line(1) == "Postings so far: 4 distinct (10 fetched, 1 repost); 0 match the job titles"
     assert "(10 fetched, 2 reposts)" in line(2)
+
+
+# --- The cards (D94) ------------------------------------------------------------------------------
+REQUEST = HiringRequest(
+    role="Data Analyst", location="Bangalore", country_code="in", currency="USD", work_mode="remote"
+)
+SAID = [
+    "Seniority: any (not specified)",
+    "Work mode: remote, remembered from your earlier runs",
+    "Currency: USD, remembered from your earlier runs; salaries stay in INR as the employers wrote them",
+]
+
+
+def test_the_role_card_shows_what_was_understood_and_where_each_value_came_from():
+    card = role_card({"request": REQUEST, "assumptions": SAID})
+    assert card == [
+        ("Role", "Data Analyst", ""),
+        ("Place", "Bangalore, India (city)", ""),
+        ("Level", "any", "not specified"),
+        ("Work mode", "remote", "remembered"),
+        ("Currency", "USD", "remembered"),
+    ]
+    assert role_card({"raw_request": "Data Analyst, Bangalore"}) == [
+        ("Request", "Data Analyst, Bangalore", "being read")
+    ]
+
+
+def snapshot(kind=None, next_=(), **values):
+    interrupts = [SimpleNamespace(value={"kind": kind})] if kind else []
+    return SimpleNamespace(interrupts=interrupts, next=next_, values=values)
+
+
+def test_the_run_status_names_what_the_run_waits_for():
+    assert run_status(snapshot("clarification")) == "Waiting for your answers"
+    assert run_status(snapshot("plan_review")) == "Waiting for you to check the search"
+    assert run_status(snapshot(next_=("search_jobs",))) == "Stopped: its progress is saved"
+    assert run_status(snapshot(abort_reason="No postings")) == "Stopped"
+    assert run_status(snapshot(brief=brief_with_band())) == "Brief ready"
+
+
+def test_answered_cards_show_each_question_with_the_answer_used():
+    log = [
+        QAPair(round=1, question="Which engineer?", answer="Software Engineer", used_default=True),
+        QAPair(round=1, question="Which area?", answer="Austin"),
+    ]
+    assert answered_lines({"qa_log": log}) == [
+        "Which engineer? → Software Engineer (the default)",
+        "Which area? → Austin",
+    ]
+    assert answered_lines({}) == []
+
+
+def test_the_approved_search_says_who_approved_it():
+    ran = {"search_plan": PLAN, "search_attempts": ["one"]}
+    assert approved_search({"search_plan": PLAN}) is None  # not searched yet
+    assert approved_search(ran | {"assumptions": ["Search plan reviewed and approved by the user"]}).endswith(
+        "— approved by you"
+    )
+    edited = ran | {"assumptions": ["Search plan edited by the user (titles)"]}
+    assert approved_search(edited).endswith("— edited and approved by you")
+    assert approved_search(ran).endswith("approved automatically (plan review skipped)")
+    assert approved_search(ran).startswith("Software Engineer")
+
+
+def test_the_cost_is_shown_before_the_search_runs(settings):
+    assert cost_line("offline", settings, 0) == "Free: an offline replay of saved ads, no API calls."
+    live = cost_line("adzuna", settings, 13)
+    assert (
+        f"At most {settings.adzuna_max_calls_per_run} Adzuna API calls" in live and "made 13 so far" in live
+    )
+
+
+def brief_with_band(converted=None, listed=None):
+    from tests.unit.test_framing import stats
+    from tests.unit.test_report import brief
+
+    base = brief()
+    rec = base.recommendations.model_copy(update={"salary_band_converted": converted})
+    return base.model_copy(update={"recommendations": rec, "market": stats(listed_matches=listed)})
+
+
+def test_the_headline_figures_are_the_brief_own():
+    figures = headline(brief_with_band())
+    assert [label for label, _, _ in figures] == [
+        "Hiring outlook", "Postings for this job", "Employers hiring", "Median pay"
+    ]  # fmt: skip
+    assert figures[1][1:] == ("48", "of the 85 read")
+    assert figures[2][1] == "43"
+    assert figures[3][1] == "INR 1,450,000"
+    usd = ConvertedPay(
+        currency="USD",
+        low=6_492,
+        median=15_683,
+        high=21_100,
+        rate="1 USD = 92.43 INR",
+        rates_date="2026-12-11",
+    )
+    assert "about USD 15,700 at the ECB rates of 2026-12-11" in headline(brief_with_band(usd))[3][2]
+    assert headline(brief_with_band(listed=120))[2][1] == "at least 43"  # a sampled market

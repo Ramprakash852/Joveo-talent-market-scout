@@ -624,6 +624,33 @@ class Brief(_Model):
     audit: AuditResult | None = None  # None only in briefs saved before Phase 12
 
 
+class PlanItem(_Model):
+    """One line of the draft hiring plan, with the brief's postings behind it."""
+
+    text: str
+    evidence: str = ""  # "E3, E7", "all 45 evidence postings (E1-E45)", or "" when no posting is cited
+
+
+class HiringPlan(_Model):
+    """A draft hiring plan built from a finished brief (scout.hiring_plan): no LLM and no new figure,
+    only the brief's own figures rearranged for the next step, setting up the role. A draft to check."""
+
+    title: str
+    titles_used: str  # the titles employers use most, e.g. "Data Analyst (14), Senior Data Analyst (9)"
+    place: str
+    work_mode: str
+    pay: str
+    must_haves: list[PlanItem]  # skills named by two or more employers, most named first
+    nice_to_haves: list[PlanItem]  # further lead skills, then skills named by one employer only
+    skills_note: (
+        str  # how far to trust the skill lists, e.g. "directional: only 9 of 45 postings name a skill"
+    )
+    level: PlanItem
+    outlook: PlanItem  # the label, what it means (the assessment's definition) and what follows for the plan
+    caveats: list[str]  # the brief's banner and how much evidence the plan rests on
+    based_on: str  # "45 evidence postings, brief of 2026-12-14"
+
+
 # Every model that can appear inside graph state (checkpoint serializer allow-list).
 STATE_MODELS: tuple[type[BaseModel], ...] = (
     RequestOverrides,

@@ -502,7 +502,7 @@ def title_options(request: HiringRequest, market: MarketStats) -> list[str]:
     return options[:MAX_TITLE_OPTIONS]
 
 
-def _employers_naming(count: Count) -> int:
+def employers_naming(count: Count) -> int:
     return count.employers if count.employers is not None else count.postings  # saved before D84
 
 
@@ -510,8 +510,8 @@ def lead_skills(market: MarketStats) -> tuple[list[Count], str]:
     """Skills named by at least 2 different employers (one employer's boilerplate, repeated across
     its ads, counts once: D84), and how far to trust them (D65: evidence only)."""
     named, n = market.skills_named_in, market.evidence
-    lead = [c for c in market.skills if c.postings >= 2 and _employers_naming(c) >= 2][:LEAD_SKILLS]
-    one_employer = [c.name for c in market.skills if c.postings >= 2 and _employers_naming(c) < 2]
+    lead = [c for c in market.skills if c.postings >= 2 and employers_naming(c) >= 2][:LEAD_SKILLS]
+    one_employer = [c.name for c in market.skills if c.postings >= 2 and employers_naming(c) < 2]
     dropped = f"; left out, named by one employer only: {', '.join(one_employer)}" if one_employer else ""
     if not named:
         return [], "no posting names a skill in the part of the ad Adzuna shows, so there is no list"
