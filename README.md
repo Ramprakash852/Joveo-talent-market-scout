@@ -8,6 +8,7 @@ can open; the LLM reads the postings and writes the words.
 
 **See it first:** [two real sample runs](samples/). One is a clear request that goes straight through;
 the other is "Engineer, Texas", which pauses to ask two questions.
+- **Demo walkthrough (video):** [the graph, the code and the key design decisions, on Loom](https://www.loom.com/share/c5fa0c3077dd425a977e7c00073b5b19)
 - Design write-up (architecture, human-in-the-loop, failure modes, what's next): [WRITEUP.md](WRITEUP.md)
 - Key design decisions: [docs/DECISIONS.md](docs/DECISIONS.md) (all 96: [docs/decision-log.md](docs/decision-log.md))
 - Failure modes and the tests behind them: [docs/FAILURES.md](docs/FAILURES.md)
