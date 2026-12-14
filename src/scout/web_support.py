@@ -250,16 +250,24 @@ def headline(brief: Brief) -> list[tuple[str, str, str]]:
     band, converted = brief.recommendations.salary_band, brief.recommendations.salary_band_converted
     if band is not None:
         pay = money(band.median, band.currency)
-        pay_help = f"median of {band.disclosed} employer-disclosed salaries"
+        pay_help = (
+            f"median of {band.disclosed} employer-disclosed salaries, from "
+            f"{number(market.salary_disclosed)} salary-covered postings"
+        )
         if converted is not None:
             in_theirs = about(converted.median, converted.currency)
             pay_help += f"; about {in_theirs} at the ECB rates of {converted.rates_date}"
     else:
-        pay, pay_help = "not disclosed", "too few postings disclose a salary"
+        pay = "not disclosed"
+        pay_help = f"too few for a band: {number(market.salary_disclosed)} salary-covered postings"
     floor = "at least " if market.listed_matches else ""  # a sampled market: counts are of the sample
     return [
-        ("Postings for this job", number(market.evidence), f"of the {number(market.read)} read"),
-        ("Employers hiring", f"{floor}{number(market.employers)}", "in those postings"),
+        (
+            "Relevant postings",
+            number(market.evidence),
+            f"this job at the requested level, of the {number(market.read)} postings read (the evidence)",
+        ),
+        ("Employers", f"{floor}{number(market.employers)}", "distinct employers among the relevant postings"),
         ("Median pay", pay, pay_help),
     ]
 

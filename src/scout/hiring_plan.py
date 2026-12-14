@@ -16,6 +16,7 @@ from collections.abc import Sequence
 
 from scout.analysis.framing import employers_naming, money, number, percent
 from scout.analysis.fx import about
+from scout.analysis.market import is_broad_area
 from scout.models import Brief, Count, HiringPlan, PlanItem
 from scout.report import CITE_UP_TO, md, place_and_country
 
@@ -55,8 +56,9 @@ def _plural(n: int, word: str) -> str:
 
 def _skill(count: Count, refs: dict[str, str], evidence: list[str]) -> PlanItem:
     by = f" by {_plural(count.employers, 'employer')}" if count.employers is not None else ""
+    area = " (broad area)" if is_broad_area(count.name) else ""
     return PlanItem(
-        text=f"{count.name}: named in {_plural(count.postings, 'posting')}{by}",
+        text=f"{count.name}{area}: named in {_plural(count.postings, 'posting')}{by}",
         evidence=_cite(count.ids, refs, evidence),
     )
 
@@ -91,7 +93,8 @@ def hiring_plan(brief: Brief) -> HiringPlan:
         said = ", ".join(f"{n} {m}" for m, n in sorted(modes.items(), key=lambda kv: -kv[1]))
         work_mode += f"; postings that say: {said} (of {market.evidence})"
 
-    label = brief.hiring_outlook.label
+    o = brief.hiring_outlook
+    label = o.label
     meaning, action = OUTLOOK[label]
     band = rec.salary_band
     if band is not None and label != "Favourable":
@@ -101,9 +104,14 @@ def hiring_plan(brief: Brief) -> HiringPlan:
             median += f", about {about(converted.median, converted.currency)}"
         salaries = f"{number(band.disclosed)} employer-disclosed salar{'y' if band.disclosed == 1 else 'ies'}"
         action += f" The median disclosed salary is {median} (from {salaries}, {band.confidence} confidence)."
+    # The rule's own account (D96) when the brief has it: base outlook, then each move.
+    why = o.reason
+    if o.base is not None:
+        why = f"base outlook {o.base}; " + ("; ".join(o.adjustments) if o.adjustments else "no adjustment")
     outlook = PlanItem(
-        text=f"{label} ({brief.hiring_outlook.confidence} confidence): {meaning}. {action}",
-        evidence=brief.hiring_outlook.reason,
+        text=f"{label} (the brief's configured heuristic, {o.confidence} confidence; the assessment defines "
+        f"it as {meaning}, but postings show demand only, not supply). {action}",
+        evidence=why,
     )
 
     caveats = [brief.banner] if brief.banner else []
@@ -113,6 +121,7 @@ def hiring_plan(brief: Brief) -> HiringPlan:
         "A draft from the brief's own figures: check it, and edit the must-haves, before you use it."
     )
     titles = ", ".join(f"{c.name} ({c.postings})" for c in market.titles[:3])
+    share = percent(market.evidence / market.read) if market.read else "0%"
     return HiringPlan(
         title=rec.job_title,
         titles_used=titles or "none found",
@@ -125,9 +134,8 @@ def hiring_plan(brief: Brief) -> HiringPlan:
         level=level,
         outlook=outlook,
         caveats=caveats,
-        based_on=f"{_plural(market.evidence, 'evidence posting')} "
-        f"({percent(market.evidence / market.read) if market.read else '0%'} of those read), "
-        f"brief of {brief.generated_at:%Y-%m-%d}",
+        based_on=f"{_plural(market.evidence, 'relevant posting')} ({share} of the {number(market.read)} "
+        f"read), brief of {brief.generated_at:%Y-%m-%d}",
     )
 
 
@@ -141,7 +149,8 @@ def plan_markdown(plan: HiringPlan, thread: str | None = None) -> str:
     out = [
         f"# Draft hiring plan: {md(plan.title)}, {md(plan.place)}",
         "",
-        f"_From the market brief{run}: {md(plan.based_on)}. E-numbers are the brief's evidence postings._",
+        f"_From the market brief{run}: {md(plan.based_on)}. "
+        "E-numbers are the brief's relevant (evidence) postings._",
         "",
     ]
     for caveat in plan.caveats:  # one quote each: consecutive quote lines would merge into one

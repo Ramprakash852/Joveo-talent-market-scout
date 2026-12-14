@@ -51,6 +51,67 @@ def draft(**changes) -> BriefDraft:
     return BriefDraft(**(good | changes))
 
 
+# --- D96: one name per posting population; the summary is sized by the relevant postings ---------
+def test_a_summary_without_the_relevant_postings_count_is_sent_back():
+    problems = check_draft(
+        draft(summary="{role} hiring in {place} is busy. {employers} employers post."), FRAME
+    )
+    assert any("give the number of relevant postings, {evidence}" in p for p in problems), problems
+
+
+def test_a_summary_sized_by_the_listed_count_is_sent_back():
+    summary = "{listed} ads name {role}; {evidence} of the {read} read are this job. Pay is rarely shown."
+    problems = check_draft(draft(summary=summary), FRAME)
+    assert any("{listed} counts ads before duplicates were removed" in p for p in problems), problems
+
+
+def test_listed_is_never_written_as_the_total_the_relevant_postings_are_part_of():
+    text = "Adzuna lists {listed} ads for {role}, of which {evidence} are relevant."
+    problems = check_draft(draft(insights=insight("demand", text)), FRAME)
+    assert any("{listed} and {evidence} in one sentence" in p for p in problems), problems
+    apart = "Adzuna lists {listed} ads for {role}. Separately, {evidence} of the {read} read are relevant."
+    assert check_draft(draft(insights=insight("demand", apart)), FRAME) == []
+
+
+def test_the_brief_prompt_names_each_population_once():
+    from scout.prompts import BRIEF_SYSTEM
+
+    for name in (
+        "{evidence} = relevant postings",
+        "{read} = postings read",
+        "{salary_covered}",
+        "{skill_covered}",
+    ):
+        assert name in BRIEF_SYSTEM
+    assert "never by {listed}" in BRIEF_SYSTEM
+
+
+@pytest.mark.parametrize(
+    ("summary", "word"),
+    [
+        ("{evidence} of the {read} postings are this job; hard to fill. Pay is rare.", "hard to fill"),
+        ("{evidence} of the {read} postings are this job, a favourable market. Pay is rare.", "favourable"),
+    ],
+)  # fmt: skip
+def test_a_summary_may_not_give_the_market_a_second_outlook_label(summary, word):
+    assert FRAME.outlook.label == "Competitive"
+    problems = check_draft(draft(summary=summary), FRAME)
+    assert any(f"'{word}' is the word of another outlook label" in p for p in problems), problems
+
+
+def test_the_final_labels_own_word_is_fine_and_the_reason_may_name_the_base():
+    summary = "{evidence} of the {read} postings are this job: a competitive market. Pay is rarely shown."
+    assert check_draft(draft(summary=summary), FRAME) == []
+    reason = "{employers_30d} employers would make it Favourable, but more posted in the last {pace_window}."
+    assert not any("another outlook label" in p for p in check_draft(draft(outlook_reason=reason), FRAME))
+
+
+def test_an_insight_may_not_give_the_market_a_second_outlook_label():
+    text = "{employers} employers are hiring, so it is hard to fill."
+    problems = check_draft(draft(insights=insight("demand", text)), FRAME)
+    assert any(p.startswith("insight 1 (demand): 'hard to fill'") for p in problems), problems
+
+
 def insight(fact: str, text: str) -> list[InsightDraft]:
     return [InsightDraft(fact=fact, text=text), *draft().insights[1:]]
 
@@ -188,9 +249,8 @@ def test_the_markdown_has_every_required_section():
         in text
     )
     assert "**Suggested job title:**" in text and "**Top skills to prioritise:**" in text
-    assert (
-        "**Medium confidence.** 42 employers posted this job" in text
-    )  # the outlook: label, reason, confidence
+    assert "- **Base outlook:** Competitive. 42 employers posted this job in Bangalore" in text
+    assert "- **Final outlook:** Competitive." in text and "MVP heuristic" in text
     notes = text[text.index("## Run notes") :]
     for part in ("**Data:** Live: the Adzuna API", "**Searches**", "**Search expansions**", "**Postings**",
                  "**Assumptions**", "**Limitations and notes**"):  # fmt: skip
@@ -226,7 +286,9 @@ def test_every_topic_the_facts_can_have_has_a_group():
 
 def test_thin_salary_evidence_is_flagged_above_the_pay_insight():
     text = to_markdown(brief())  # the pay insight rests on 5 salaries: low confidence
-    warning = text.index("> **Thin salary evidence** (5 postings")
+    warning = text.index(
+        "> **Thin salary evidence** (5 salary-covered postings of the 48 relevant (partial))"
+    )
     assert text.index("### Compensation") < warning < text.index("- **2.** Directional: only 5")
     solid = brief()
     pay = solid.insights[1].model_copy(update={"confidence": "medium"})
@@ -351,7 +413,10 @@ def test_a_claim_that_the_place_widened_is_rejected_when_it_did_not(summary):
 
 
 def test_a_longer_date_window_and_other_beyonds_are_fine_and_a_widened_run_may_say_so():
-    ok = "The search went back {window} to find enough postings. Hiring reaches beyond the largest employers."
+    ok = (
+        "The search went back {window} to find {evidence} relevant postings. Hiring reaches beyond the "
+        "largest employers."
+    )
     assert check_draft(draft(summary=ok), FRAME) == []
     local = stats(evidence=20, employers=18, evidence_ids=[f"p{i}" for i in range(20)])
     wide = frame_brief(REQUEST, POLICY, stats(), local, [attempt(), attempt(where="Karnataka", n=1)])
@@ -389,8 +454,12 @@ def test_a_whole_country_is_named_once_and_an_offline_header_says_replay():
     text = to_markdown(result)
     assert text.startswith("# Talent market brief: Data Analyst in India\n")
     assert "· offline replay of saved ads · 85 postings read ·" in text
-    assert "- 10 fetched, 5 unique, 1 repost left out." in text
+    assert "- Fetched: 10 — postings returned by the searches, before removing duplicates." in text
+    assert (
+        "- Unique: 4 — after removing 5 duplicates (the same ad found by more than one search) and 1 repost."
+        in text
+    )
     assert "**Data:** Offline replay: ads saved during earlier live searches, not Adzuna today" in text
     live = to_markdown(brief())
     assert live.startswith("# Talent market brief: Data Analyst in Bangalore, India\n")
-    assert "offline replay" not in live.casefold() and "4 reposts left out" in live
+    assert "offline replay" not in live.casefold() and "and 4 reposts." in live

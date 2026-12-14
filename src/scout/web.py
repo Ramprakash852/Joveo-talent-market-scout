@@ -26,6 +26,7 @@ from scout.log import scrub
 from scout.memory import forget, remembered_lines
 from scout.models import Brief, Funnel, RequestOverrides, SearchPlan
 from scout.progress import batch_total, plan_line, step_lines
+from scout.report import md
 from scout.sources.adzuna import CallCounter
 from scout.state import initial_state
 
@@ -128,7 +129,7 @@ def _decisions_card(values: dict[str, Any]) -> None:
         return
     with st.container(border=True):
         st.markdown("**What you decided**")
-        st.markdown("\n".join(f"- {ws.no_math(line)}" for line in lines))
+        st.markdown("\n".join(f"- {ws.no_math(md(line))}" for line in lines))
 
 
 def _process_card(values: dict[str, Any], thread: str) -> None:
@@ -140,7 +141,7 @@ def _process_card(values: dict[str, Any], thread: str) -> None:
     with st.container(border=True):
         st.markdown("**What the agent did**")
         if isinstance(brief, Brief):
-            st.markdown("\n".join(f"- {ws.no_math(line)}" for line in ws.process_lines(brief)))
+            st.markdown("\n".join(f"- {ws.no_math(md(line))}" for line in ws.process_lines(brief)))
         if steps:
             with st.expander("Each step, as it ran", expanded=False):
                 _show_steps(steps)

@@ -5,10 +5,12 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from pydantic import ValidationError
 
 from scout.analysis.market import (
     fits_level,
     grounded_skills,
+    is_broad_area,
     is_grounded,
     market_stats,
     salary_band,
@@ -64,6 +66,69 @@ def test_grounding_reports_what_it_drops():
         reading(1, skills=["SQL", "Tableau", "Python"]), posting(1, text="SQL and Python")
     )
     assert (kept, dropped) == (["SQL", "Python"], 1)
+
+
+# --- The whole skill path: reading -> validation -> grounding -> normalisation -> counting --------
+def skills_of(texts_and_skills):
+    """market_stats over one evidence posting per (text, skills the LLM read)."""
+    postings_ = [posting(i, text=text) for i, (text, _) in enumerate(texts_and_skills)]
+    readings = [reading(i, skills=skills) for i, (_, skills) in enumerate(texts_and_skills)]
+    return market_stats(REQUEST, POLICY, postings_, readings, [], ["Data Analyst"])
+
+
+def test_several_skills_in_one_posting_each_count_once_and_coverage_counts_postings():
+    stats = skills_of([
+        ("SQL, Python and Power BI dashboards", ["SQL", "Python", "Power BI"]),
+        ("We use SQL. More SQL. SQL every day.", ["SQL", "sql", "SQL"]),  # repeated mentions: one
+        ("About us: a leading company in Bangalore.", []),  # an employer introduction: no skill
+    ])  # fmt: skip
+    assert [(c.name, c.postings) for c in stats.skills] == [("SQL", 2), ("Power BI", 1), ("Python", 1)]
+    assert (stats.evidence, stats.skills_named_in, stats.skills_dropped) == (3, 2, 0)
+
+
+def test_a_skill_the_text_does_not_name_is_never_counted():
+    stats = skills_of([("Build reports in Excel", ["Excel", "Tableau", "SQL"])])  # typical, not written
+    assert [c.name for c in stats.skills] == ["Excel"] and stats.skills_dropped == 2
+    nothing_written = skills_of([("Join our analytics team", ["Python"])])
+    assert nothing_written.skills == [] and nothing_written.skills_named_in == 0
+
+
+def test_spelling_variants_are_one_skill_and_no_new_skill_is_made():
+    stats = skills_of([
+        ("Postgres and ReactJS", ["Postgres", "ReactJS"]),
+        ("PostgreSQL with React.js", ["PostgreSQL", "React.js"]),
+        ("React front end, JavaScript", ["React", "JavaScript"]),
+        ("JS and PostgreSQL", ["JS", "PostgreSQL"]),
+    ])  # fmt: skip
+    counted = {skill_key(c.name): c.postings for c in stats.skills}
+    assert counted == {"postgresql": 3, "react": 3, "javascript": 2}
+
+
+def test_malformed_skill_values_are_cleaned_or_rejected_never_silently_emptied():
+    cleaned = PostingReading(
+        id="p1", same_job=True, seniority="unknown", skills=["  SQL ", "", "x" * 41, *map(str, range(9))]
+    )
+    assert cleaned.skills[:1] == ["SQL"] and len(cleaned.skills) == 8  # blank and over-long dropped, 8 kept
+    with pytest.raises(ValidationError):
+        PostingReading(
+            id="p1", same_job=True, seniority="unknown", skills="SQL, Python"
+        )  # not a list: the batch is re-asked
+    with pytest.raises(ValidationError):
+        PostingReading(id="p1", same_job=True, seniority="unknown", skills=None)
+
+
+def test_data_analytics_and_analytics_are_one_broad_area_counted_once_per_posting():
+    assert skill_key("Data Analytics") == skill_key("analytics") == skill_key("data-analytics")
+    stats = skills_of([
+        ("Data analytics and SQL; analytics daily.", ["Data Analytics", "analytics", "SQL"]),
+        ("Analytics for the sales team.", ["analytics"]),
+    ])  # fmt: skip
+    assert [(c.postings, is_broad_area(c.name)) for c in stats.skills] == [(2, True), (1, False)]
+
+
+def test_broad_areas_are_told_apart_from_concrete_skills():
+    assert all(is_broad_area(s) for s in ("Data Analytics", "analytics", "BI", "Business Intelligence", "AI"))
+    assert not any(is_broad_area(s) for s in ("SQL", "Python", "Power BI", "DAX", "Excel", "Tableau"))
 
 
 def test_skill_spellings_share_one_key():

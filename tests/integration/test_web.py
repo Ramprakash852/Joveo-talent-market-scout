@@ -95,7 +95,7 @@ def test_a_run_through_both_pauses_to_the_brief(page):
     tabs = [t.label for t in page.tabs]
     assert tabs[:2] == ["Brief", "Run notes"] and tabs[2].startswith("Evidence (")
     assert tabs[3:] == ["Hiring plan (draft)", "JSON"]
-    assert [m.label for m in page.metric] == ["Postings for this job", "Employers hiring", "Median pay"]
+    assert [m.label for m in page.metric] == ["Relevant postings", "Employers", "Median pay"]
     text = card_text(page)
     assert "Brief ready" in text
     assert "Search: Software Engineer" in text and "approved by you" in text

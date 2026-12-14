@@ -53,6 +53,7 @@ SKILL_ALIASES = {
     "microsoftpowerbi": "powerbi",
     "mspowerbi": "powerbi",
     "js": "javascript",
+    "reactjs": "react",  # React.js, ReactJS
     "golang": "go",
     "k8s": "kubernetes",
     "postgres": "postgresql",
@@ -62,6 +63,21 @@ SKILL_ALIASES = {
     "amazonwebservices": "aws",
     "bi": "businessintelligence",
     "ai": "artificialintelligence",
+    "dataanalytics": "analytics",  # one broad area: "Data Analytics" and "analytics" (D96)
+}
+# Skills that name a broad capability area or field rather than a tool or technique. They are
+# counted like any skill (the postings do name them); the brief and the hiring plan show them apart
+# from concrete skills such as SQL or Power BI. Small and explicit: anything not listed is concrete.
+BROAD_AREAS = {
+    "analytics",  # also "Data Analytics" (an alias above)
+    "dataanalysis",
+    "businessintelligence",
+    "artificialintelligence",
+    "datascience",
+    "datamanagement",
+    "applicationdevelopment",
+    "softwaredevelopment",
+    "reporting",
 }
 
 
@@ -74,6 +90,11 @@ def squash(text: str) -> str:
 def skill_key(name: str) -> str:
     key = squash(name)
     return SKILL_ALIASES.get(key, key)
+
+
+def is_broad_area(skill: str) -> bool:
+    """'Data Analytics' or 'BI' (a capability area), not 'SQL' or 'Power BI' (a concrete skill)."""
+    return skill_key(skill) in BROAD_AREAS
 
 
 def is_grounded(skill: str, posting: Posting) -> bool:

@@ -195,6 +195,12 @@ Rules:
 number as its placeholder in curly braces, exactly as listed, e.g. "{evidence} of the {read} postings". \
 Python replaces each placeholder with its value. The role, place, country and outlook also have \
 placeholders: {role}, {place}, {country}, {outlook}.
+- Name each count the same way everywhere: {evidence} = relevant postings (this job at the requested \
+level: every other figure is about them); {read} = postings read; {listed} = ads with the title, \
+counted before duplicates were removed or any ad was read (offline: saved ads); {employers} = \
+employers among the relevant postings; {salary_covered} = relevant postings that disclose a salary; \
+{skill_covered} = relevant postings that name a skill. {listed} is a separate count, not a total the \
+others are part of: give it a sentence of its own (never "{listed} ads, of which {evidence}...").
 - insights: 3-6 of the facts, most useful to the client first, each about exactly ONE fact (give its \
 id), using only that fact's placeholders and the general ones. One or two sentences each. Do not copy \
 the statement: say what it means for this hire (what to put in the ad, whether pay is visible, how \
@@ -210,13 +216,18 @@ straightforward): give the figure. Describe pace only by comparing {pace} with {
 when some do; when none do, say that none do. For counts (postings, employers, titles, pace) write \
 "directional".
 - When the request block says the market was sampled, never present counts of postings or employers \
-as the market's: they are of the sample. The market's size is {listed}, the ads Adzuna lists. Include \
-the "demand" fact.
+as the market's: they are of the sample. The market's size is {listed}, the ads Adzuna lists, in the \
+"demand" insight (include it), not in the summary.
 - When the evidence is thin, say so in the summary. When the request block says the search widened \
 beyond the place, say so in the summary and include the "local" fact.
-- summary: 2-3 sentences on the market for this role and place, for the client. Any placeholder.
+- summary: 2-3 sentences for the client: the market for this role and place, sized by {evidence} \
+relevant postings (never by {listed}); the main takeaway; and how strong the evidence is (pay from \
+{salary_covered} and skills from {skill_covered} of the {evidence} relevant postings, when those are \
+few). No lists of salaries or skills. Any placeholder except {listed}.
 - outlook_reason: ONE sentence on why the given label fits, from the outlook's signals. The label is \
 already decided; do not choose another one.
+- The outlook has one label, {outlook}. In the summary and insights call it only {outlook}: never \
+describe the market with another label's word (favourable, competitive, hard to fill).
 - job_title: exactly one of the title options, the title you would put on the ad for this request."""
 
 

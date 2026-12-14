@@ -47,7 +47,7 @@ def test_must_haves_are_the_lead_skills_and_nice_to_haves_the_rest():
     plan = hiring_plan(a_brief())
     assert [i.text for i in plan.must_haves] == [
         "SQL: named in 5 postings by 4 employers",
-        "Business Intelligence: named in 3 postings by 2 employers",
+        "Business Intelligence (broad area): named in 3 postings by 2 employers",  # a field, not a tool
     ]
     assert [i.text for i in plan.nice_to_haves] == ["Python: named in 1 posting by 1 employer"]
 
@@ -90,6 +90,8 @@ def test_each_line_names_its_postings_by_e_number():
 def test_the_outlook_says_what_it_means_for_the_plan_with_the_median_when_pay_matters():
     hard = hiring_plan(a_brief(label="Hard to fill")).outlook.text
     assert hard.startswith("Hard to fill (") and "Budget above the median" in hard
+    assert "the assessment defines it as scarce talent or high demand" in hard  # a definition, not a fact
+    assert "postings show demand only, not supply)" in hard  # D96
     assert (
         "The median disclosed salary is INR 1,450,000 (from 5 employer-disclosed salaries, low confidence)."
         in hard
@@ -123,14 +125,14 @@ def test_a_plan_is_a_draft_and_carries_the_brief_banner_first():
     plan = hiring_plan(a_brief(banner="Thin evidence: only 4 postings."))
     assert plan.caveats[0] == "Thin evidence: only 4 postings."
     assert plan.caveats[-1].startswith("A draft from the brief's own figures")
-    assert plan.based_on == "48 evidence postings (56% of those read), brief of 2026-12-13"
+    assert plan.based_on == "48 relevant postings (56% of the 85 read), brief of 2026-12-13"
 
 
 def test_no_evidence_gives_an_honest_empty_plan():
     plan = hiring_plan(a_brief(skills=[], lead=[], evidence=0, read=0, salary=None))
     assert plan.must_haves == [] and plan.nice_to_haves == []
     assert "No postings for this job were found" in " ".join(plan.caveats)
-    assert plan.based_on.startswith("0 evidence postings (0% of those read)")
+    assert plan.based_on.startswith("0 relevant postings (0% of the 0 read)")
     text = plan_markdown(plan)
     assert "- None: no skill is named by two or more employers." in text and "- None." in text
 

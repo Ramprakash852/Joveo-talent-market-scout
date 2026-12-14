@@ -210,12 +210,25 @@ A model that answers badly gets one repair round with its rejected answer.
 
 ## The brief
 
-- In this order: a **summary**; the **hiring outlook** (label, reason, confidence and the rule's steps);
+- In this order: a **summary**; the **hiring outlook** (base outlook, recent-activity signal, adjustments,
+  final label and confidence);
   the **insights**, grouped under Demand & volume, Compensation, Skills, Seniority and Work mode (only
   the groups with a finding), each keeping its number, confidence, posting count and evidence;
   **recommendations** (job title, salary band, skills to prioritise), marked as suggestions rather than
   market facts; and **run notes** (live or offline, questions and answers, every search and any
   broadening, the postings funnel, assumptions, limitations, the audit).
+- **One name per count of postings**, the same in the summary, insights, recommendations, run notes and
+  the web page's figures:
+  - *Fetched*: returned by the searches; *Unique*: after removing duplicates and reposts; *Read*: the
+    unique postings the LLM read;
+  - *Relevant* (the evidence): postings read that are this job at the requested level. Every figure in
+    the brief is about them, and the summary must give their number;
+  - *Employers*, *Salary-covered* and *Skill-covered*: distinct employers among, and postings that
+    disclose a salary or name a skill among, the relevant postings;
+  - *Listed*: ads with the title for the first search, counted before duplicates were removed or any
+    was read. It is a separate count, not a total the others are part of, so a summary sized by it, or a
+    sentence that puts it next to another count ("65 ads, of which 45 are relevant"), is sent back to
+    the LLM.
 - **Thin salary evidence is flagged.** When the pay finding has low confidence, a line above it says to
   read the pay figures as directional, not as the market rate.
 - **Confidence** on every insight: high from 30 postings, medium from 10, low below. It is one level lower
@@ -226,10 +239,15 @@ A model that answers badly gets one repair round with its rejected answer.
     *Hard to fill*;
   - one employer with half the postings: one step easier;
   - a senior or lead hire, or 40% or more of ads in the last 7 days (steady hiring is about 23%): one
-    step harder each;
+    step harder each (the rule reads high recent activity as more employers competing; it does not show
+    that hiring is harder);
   - never above medium confidence: postings show demand, not candidates.
 
-  The brief prints each step.
+  The brief shows the base outlook with its range, the recent-activity signal (or why it was not used),
+  each adjustment (or that none applied, or that the label was already at the end of the scale), the one
+  final label and its confidence. It ends with: "This is a directional MVP heuristic based on configured
+  thresholds, not a validated labor-market prediction model." The thresholds are constants in
+  `analysis/framing.py`. The summary and insights may not call the market by another label's word.
 - **A warning banner written by Python** when the evidence is weak or missing:
   - too few postings;
   - a widened place;
@@ -263,10 +281,15 @@ brief, not by a graph node, so any saved run gets one and it cannot disagree wit
   lower bound.
 - **Snippets only.** Adzuna returns about 500 characters per ad, often the employer's introduction, and
   full ads cannot be fetched without scraping. Skills are therefore thin: in the Bangalore sample, 9 of
-  44 postings name one.
+  44 postings name one. This is the data, not the extraction: in a replay of 45 relevant postings, every
+  snippet was at most 500 characters, 36 were the employer's introduction with no skill in it, and the
+  grounding check removed no skill the LLM gave (D96). Broad areas (Data Analytics, Business
+  Intelligence, AI) are counted but marked apart from concrete skills such as SQL or Power BI.
 - **The LLM's words can still mix up two counts.** For example "out of 66 listed, 48 are this role",
   when 48 is out of the 85 read (2 of 44 sentences in the [live evaluation](docs/evals/brief.md)).
-  Python checks form, not meaning; every figure is shown with its basis and postings.
+  Python now sends back that pattern (the listed count in a sentence with another count) and a summary
+  without the relevant count, but it checks form, not meaning; every figure is shown with its basis and
+  postings.
 - **Relevance is an LLM judgement.** It agreed with one labeller on 84% of 82 postings
   ([evaluation](docs/evals/reading.md)).
 - **Salary periods are inferred from magnitude** (per-currency annual floors are assumptions). A
@@ -281,7 +304,7 @@ brief, not by a graph node, so any saved run gets one and it cannot disagree wit
 ## Tests and evaluations
 
 ```bash
-pytest          # 614 tests, offline: fake LLMs and job sources, no keys, no network
+pytest          # 635 tests, offline: fake LLMs and job sources, no keys, no network
 ruff check .
 python evals/intake_eval.py   # live, on the real model: the intake pause (~25 free calls)
 python evals/plan_eval.py     # live: the planner's tool calls on 12 requests

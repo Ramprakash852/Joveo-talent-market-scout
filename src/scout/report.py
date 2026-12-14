@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 from scout.analysis.framing import money, offline_source
 from scout.analysis.fx import about
+from scout.analysis.market import is_broad_area
 from scout.broadening import is_widen_note
 from scout.evidence import appendix
 from scout.models import (
@@ -56,6 +57,18 @@ _SUPPLY_WORDS = re.compile(
     r"\b(candidates?|applicants?|job ?seekers?|talent (?:pool|supply))\b", re.IGNORECASE
 )
 _FEW_SAY = re.compile(r"\bfew postings\b", re.IGNORECASE)  # the low-confidence hedge (prompt)
+# Counts of postings the brief read. {listed} (ads with the title, before any was read) is a separate
+# count: in one sentence with one of these it reads as their total ("65 ads, of which 45 are
+# relevant"), and they are not part of it: other searches add postings (D96).
+_READ_COUNTS = {"evidence", "read", "employers", "same_job", "salary_covered", "skill_covered", "disclosed"}
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+# The outlook labels' own words. The brief has one label; a summary or insight that calls the market
+# by another label's word ("hiring appears competitive" under Hard to fill) gives it two (D96).
+_LABEL_WORDS = {
+    "Favourable": re.compile(r"\bfavou?rable\b", re.IGNORECASE),
+    "Competitive": re.compile(r"\bcompetitive\b", re.IGNORECASE),
+    "Hard to fill": re.compile(r"\bhard(?:er)? to fill\b", re.IGNORECASE),
+}
 # A claim that the search looked beyond the requested place. Only a widened run may make it: the
 # live check caught "the search widened beyond the place" when only the date window grew (D91).
 _WIDER_PLACE = re.compile(
@@ -127,6 +140,16 @@ def check_draft(draft: BriefDraft, frame: BriefFrame) -> list[str]:
         problems.append(f"summary: {count} sentences; write 2-3")
     if len(draft.summary) > MAX_SUMMARY_CHARS:
         problems.append(f"summary: {len(draft.summary)} characters; keep it under {MAX_SUMMARY_CHARS}")
+    if "evidence" in all_values(frame):  # postings were found: the summary is sized by the relevant ones
+        if "{evidence}" not in draft.summary:
+            problems.append(
+                "summary: give the number of relevant postings, {evidence}: every figure is about them"
+            )
+        if "{listed}" in draft.summary:
+            problems.append(
+                "summary: {listed} counts ads before duplicates were removed or any was read; size the "
+                "market by {evidence}, the relevant postings"
+            )
 
     fewest = min(3, len(facts))
     if not fewest <= len(draft.insights) <= MAX_INSIGHTS:
@@ -162,6 +185,20 @@ def check_draft(draft: BriefDraft, frame: BriefFrame) -> list[str]:
     texts = [("summary", draft.summary), ("outlook_reason", draft.outlook_reason)]
     texts += [(f"insight {i} ({d.fact})", d.text) for i, d in enumerate(draft.insights, 1)]
     for where, text in texts:
+        others = [] if where == "outlook_reason" else [n for n in _LABEL_WORDS if n != frame.outlook.label]
+        for other in others:  # the reason may explain the base label the adjustments moved from
+            if said := _LABEL_WORDS[other].search(text):
+                problems.append(
+                    f"{where}: '{said.group()}' is the word of another outlook label; the brief's outlook "
+                    f"is {frame.outlook.label}: write {{outlook}} or leave the label out"
+                )
+        for sentence in [] if where == "outlook_reason" else _SENTENCE.split(text):
+            names = set(PLACEHOLDER.findall(sentence))
+            if "listed" in names and (mixed := sorted(names & _READ_COUNTS)):
+                problems.append(
+                    f"{where}: {{listed}} and {{{mixed[0]}}} in one sentence read as if one were part of the "
+                    "other; {listed} is a separate count: give it a sentence of its own"
+                )
         if "local" not in facts and _WIDER_PLACE.search(text):
             problems.append(
                 f"{where}: says the search looked beyond the place, but it searched {frame.general['place']} "
@@ -268,6 +305,11 @@ def compose(
             confidence=outlook.confidence,
             signals=outlook.values,
             rule_steps=outlook.steps,
+            base=outlook.base,
+            base_reason=outlook.base_reason,
+            activity=outlook.activity,
+            adjustments=outlook.adjustments,
+            basis=outlook.basis,
         ),
         run_notes=notes,
         written_by=written_by,
@@ -320,6 +362,39 @@ def plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
+OUTLOOK_DISCLAIMER = (
+    "This is a directional MVP heuristic based on configured thresholds, not a validated labor-market "
+    "prediction model."
+)
+
+
+def outlook_lines(o: HiringOutlook) -> list[str]:
+    """The label and how the configured rule reached it: base outlook, recent-activity signal, the
+    adjustment, the final label, the confidence, and that it is a heuristic. Python's words only."""
+    if o.base is None:  # a brief saved before D96: its steps as they were
+        lines = [
+            f"**{o.confidence.capitalize()} confidence.** {md(o.reason)}",
+            "",
+            "_How the rule set the label:_",
+            "",
+        ]
+        return lines + [f"- {md(step)}" for step in o.rule_steps]
+    moves = (
+        "; ".join(md(a) for a in o.adjustments) + "."
+        if o.adjustments
+        else "none, so the base outlook stands."
+    )
+    return [
+        f"- **Base outlook:** {o.base}. {md(o.base_reason)}.",
+        f"- **Recent-activity signal:** {md(o.activity)}.",
+        f"- **Adjustment{'s' if len(o.adjustments) > 1 else ''}:** {moves}",
+        f"- **Final outlook:** {o.label}.",
+        f"- **Confidence:** {o.confidence}, based on {md(o.basis)}.",
+        "",
+        f"_{OUTLOOK_DISCLAIMER}_",
+    ]
+
+
 # The insight topics (framing.build_facts) in the groups a reader looks for. Unknown topics, e.g.
 # from a brief saved by another version, go last under "Other findings".
 INSIGHT_GROUPS = {
@@ -352,16 +427,47 @@ def data_source(brief: Brief) -> str:
 
 
 def postings_lines(brief: Brief) -> list[str]:
-    """What happened to the postings, step by step: the same figures as the run notes always had,
-    plus how many of the evidence carry a salary or name a skill (they differ, D65)."""
-    f, notes, market = brief.run_notes.funnel, brief.run_notes, brief.market
-    return [
-        f"{f.fetched} fetched, {f.unique} unique, {plural(f.reposts, 'repost')} left out.",
-        f"{notes.postings_analysed} read by the LLM ({notes.postings_not_read} could not be read).",
-        f"{market.same_job} the same job; {market.evidence} at the requested level (the evidence).",
-        f"Of the evidence, {market.salary_disclosed} disclose a salary and {market.skills_named_in} "
-        "name a skill.",
+    """Each posting population under one name used everywhere, with what it is: fetched, unique,
+    read, relevant (the evidence), employers, salary-covered, skill-covered, and the separate count
+    of ads listed for the title. Each is the figure as computed, except two differences of the search
+    funnel's own counts, so the line adds up: duplicates (fetched results repeating an id) and unique
+    (distinct ids less reposts, which equals the market's distinct postings)."""
+    f, notes, m = brief.run_notes.funnel, brief.run_notes, brief.market
+    removed = []
+    if f.fetched > f.unique:
+        removed.append(
+            f"{plural(f.fetched - f.unique, 'duplicate')} (the same ad found by more than one search)"
+        )
+    if f.reposts:
+        removed.append(plural(f.reposts, "repost"))
+    unique = f"after removing {' and '.join(removed)}" if removed else "no duplicates or reposts"
+    other_levels = f" ({m.same_job} are this job at any level)" if m.same_job != m.evidence else ""
+    band = brief.recommendations.salary_band
+    in_band = (
+        f"; {band.disclosed} used in the pay band" if band and band.disclosed != m.salary_disclosed else ""
+    )
+    lines = [
+        f"Fetched: {f.fetched} — postings returned by the searches, before removing duplicates.",
+        f"Unique: {f.unique - f.reposts} — {unique}.",
+        f"Read: {notes.postings_analysed} — unique postings the LLM read "
+        f"({notes.postings_not_read} could not be read).",
+        f"Relevant (the evidence): {m.evidence} — postings read that are this job at the requested level"
+        f"{other_levels}; every figure in the brief is about them.",
+        f"Employers: {m.employers} — distinct employers among the relevant postings.",
+        f"Salary-covered: {m.salary_disclosed} — relevant postings with an employer-disclosed salary"
+        f"{in_band}.",
+        f"Skill-covered: {m.skills_named_in} — relevant postings that name a skill in the part of each ad "
+        "Adzuna shows (up to 500 characters).",
     ]
+    first = brief.run_notes.searches[0] if brief.run_notes.searches else None
+    if first and first.queries and first.queries[0].total_matches is not None:
+        q = first.queries[0]
+        ads = "saved ads" if offline_source(brief.run_notes.searches) else "ads Adzuna lists"
+        lines.append(
+            f"Listed (a separate count): {q.total_matches} — {ads} with {q.title} in the title for the first "
+            f"search's {first.max_days_old} days, counted before duplicates were removed or any ad was read."
+        )
+    return lines
 
 
 def to_markdown(brief: Brief) -> str:
@@ -394,16 +500,7 @@ def to_markdown(brief: Brief) -> str:
         out += [f"> **{md(brief.banner)}**", ""]
     out += ["## Summary", "", md(brief.summary), ""]
 
-    o = brief.hiring_outlook
-    out += [
-        f"## Hiring outlook: {o.label}",
-        "",
-        f"**{o.confidence.capitalize()} confidence.** {md(o.reason)}",
-        "",
-        "_How the rule set the label:_",
-        "",
-    ]
-    out += [f"- {md(step)}" for step in o.rule_steps] + [""]
+    out += [f"## Hiring outlook: {brief.hiring_outlook.label}", "", *outlook_lines(brief.hiring_outlook), ""]
 
     out += ["## Insights", ""]
     if not brief.insights:
@@ -433,7 +530,11 @@ def to_markdown(brief: Brief) -> str:
         out.append("")
 
     rec = brief.recommendations
-    skills = ", ".join(md(s) for s in rec.lead_skills) or "no evidence-based list"
+    concrete = [md(s) for s in rec.lead_skills if not is_broad_area(s)]
+    broad = [md(s) for s in rec.lead_skills if is_broad_area(s)]
+    skills = ", ".join(concrete) or ("no concrete skill" if broad else "no evidence-based list")
+    if broad:  # named by the postings too, but a field rather than something to test for
+        skills += f"; broader areas: {', '.join(broad)}"
     out += [
         "## Recommendations",
         "",
@@ -459,7 +560,7 @@ def to_markdown(brief: Brief) -> str:
     out += ["", "**Search expansions**", ""]
     out += [f"- {md(a)}" for a in widened] or ["- None: the search was not broadened."]
     out += ["", "**Postings**", ""]
-    out += [f"- {line}" for line in postings_lines(brief)]
+    out += [f"- {md(line)}" for line in postings_lines(brief)]
     out += ["", "**Assumptions**", ""]
     out += [f"- {md(a)}" for a in notes.assumptions if a not in widened] or ["- None."]
     out += ["", "**Limitations and notes**", ""]

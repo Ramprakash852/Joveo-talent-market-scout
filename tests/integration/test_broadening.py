@@ -98,6 +98,8 @@ def test_reposts_are_counted_once_and_survive_a_checkpoint_reload(settings):
     graph, out = run(settings, OfflineSource(settings.offline_dir), thread="reposts")
     funnel = out.value["funnel"]
     assert (funnel.unique, funnel.reposts, funnel.relevant_prescreen) == (38, 2, 36)
+    # The brief's "Unique" (distinct ids less reposts) is the same population the market counts.
+    assert funnel.unique - funnel.reposts == out.value["market"].distinct == 36
     reloaded = graph.get_state({"configurable": {"thread_id": "reposts"}}).values["postings"]
     assert sum(Posting.model_validate(p).repost_of is not None for p in reloaded) == 2
 

@@ -89,7 +89,10 @@ def test_a_draft_rejected_twice_falls_back_to_the_template(settings):
     assert brief.run_notes.notes[0].startswith(
         "The LLM's draft failed Python's checks twice (summary: digits"
     )
-    assert brief.summary.startswith("45 of the 45 postings read are Data Analyst jobs in Bangalore")
+    assert brief.summary.startswith(
+        "45 of the 45 postings read are relevant Data Analyst postings in Bangalore"
+    )
+    assert "Too few of them disclose pay for a salary band (0 do); 0 name a skill." in brief.summary
 
 
 def test_every_brief_model_down_still_gives_a_complete_brief_without_retrying(settings):

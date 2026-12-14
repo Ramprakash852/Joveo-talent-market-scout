@@ -195,10 +195,11 @@ def brief_with_band(converted=None, listed=None):
 
 def test_the_headline_figures_are_the_brief_own():
     figures = headline(brief_with_band())
-    assert [label for label, _, _ in figures] == ["Postings for this job", "Employers hiring", "Median pay"]
-    assert figures[0][1:] == ("48", "of the 85 read")
-    assert figures[1][1] == "43"
+    assert [label for label, _, _ in figures] == ["Relevant postings", "Employers", "Median pay"]
+    assert figures[0][1:] == ("48", "this job at the requested level, of the 85 postings read (the evidence)")
+    assert figures[1][1:] == ("43", "distinct employers among the relevant postings")
     assert figures[2][1] == "INR 1,450,000"
+    assert figures[2][2].startswith("median of 5 employer-disclosed salaries, from 5 salary-covered postings")
     usd = ConvertedPay(
         currency="USD",
         low=6_492,
@@ -251,9 +252,7 @@ def test_the_process_card_keeps_retrieved_relevant_read_and_data_counts_apart():
         update={"run_notes": twice.run_notes.model_copy(update={"searches": twice.run_notes.searches * 3})}
     )
     assert process_lines(twice)[1] == "Searches: 3 searches (2 broadened)."
-    assert lines[2:] == [
-        "95 fetched, 89 unique, 4 reposts left out.",
-        "85 read by the LLM (0 could not be read).",
-        "48 the same job; 48 at the requested level (the evidence).",
-        "Of the evidence, 5 disclose a salary and 12 name a skill.",
-    ]
+    assert [line.split(" — ")[0] for line in lines[2:]] == [
+        "Fetched: 95", "Unique: 85", "Read: 85", "Relevant (the evidence): 48", "Employers: 43",
+        "Salary-covered: 5", "Skill-covered: 12", "Listed (a separate count): 66",
+    ]  # fmt: skip

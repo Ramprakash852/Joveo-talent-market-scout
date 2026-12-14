@@ -506,6 +506,14 @@ class Outlook(_Model):
     values: dict[str, str]  # the signals as placeholders, e.g. {"employers_30d": "43"}
     steps: list[str]  # how the rule reached the label, in plain words
     reason: str  # Python's own one-sentence reason, with {placeholders} (the template uses it)
+    # The rule's reasoning in parts (D96): the base level from the employer count, the recent-activity
+    # signal, each move a signal made (with the levels before and after), and what the confidence
+    # rests on. Defaults only so frames and briefs saved before still load.
+    base: OutlookLabel | None = None
+    base_reason: str = ""  # e.g. "40 employers posted this job in Bangalore in the 30 days ..."
+    activity: str = ""  # e.g. "High: 40% of the relevant postings from the last 30 days ..."
+    adjustments: list[str] = Field(default_factory=list)  # e.g. ["... one level harder (A → B)"]
+    basis: str = ""  # e.g. "45 relevant postings from 40 employers; never above medium ..."
 
 
 class BriefFrame(_Model):
@@ -571,6 +579,14 @@ class HiringOutlook(_Model):
     confidence: Confidence
     signals: dict[str, str]
     rule_steps: list[str]
+    # The rule's reasoning in parts (D96): the base level from the employer count, the recent-activity
+    # signal, each move a signal made (with the levels before and after), and what the confidence
+    # rests on. Defaults only so frames and briefs saved before still load.
+    base: OutlookLabel | None = None
+    base_reason: str = ""  # e.g. "40 employers posted this job in Bangalore in the 30 days ..."
+    activity: str = ""  # e.g. "High: 40% of the relevant postings from the last 30 days ..."
+    adjustments: list[str] = Field(default_factory=list)  # e.g. ["... one level harder (A → B)"]
+    basis: str = ""  # e.g. "45 relevant postings from 40 employers; never above medium ..."
 
 
 class RunNotes(_Model):

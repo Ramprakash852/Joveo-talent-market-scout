@@ -14,7 +14,7 @@ import re
 from collections.abc import Iterable, Sequence
 
 from scout.analysis.fx import RATES_DATE, RATES_SOURCE, convert, rate_text
-from scout.analysis.market import PACE_WINDOW_DAYS, RECENT_DAYS
+from scout.analysis.market import PACE_WINDOW_DAYS, RECENT_DAYS, is_broad_area
 from scout.analysis.postings import fold, place_head
 from scout.models import (
     BriefFrame,
@@ -48,22 +48,31 @@ def confidence(
     covers: tuple[int, int] | None = None,
     widened: bool = False,
     unread_share: float = 0.0,
+    what: tuple[str, str] = ("posting", "postings"),
+    pool: str = "",
 ) -> tuple[Confidence, str]:
     """(confidence, why). By the number of postings behind the finding: high from 30, medium
     from 10, low below. One level lower (once, however many apply) when the finding covers
     under half of the evidence set, includes postings from a widened place, or 20% or more of
-    the postings could not be read."""
+    the postings could not be read. `what` names the counted postings (singular, plural), e.g.
+    "salary-covered posting(s)"; `pool` the set they are part of, e.g. "relevant"."""
     level = 2 if n >= HIGH_FROM else 1 if n >= MEDIUM_FROM else 0
-    why = [f"{n} posting{'' if n == 1 else 's'}"]
-    if covers is not None and covers[1] and covers[0] / covers[1] < PARTIAL_BELOW:
-        why.append(f"covers {covers[0]} of {covers[1]} (partial)")
+    count = f"{n} {what[n != 1]}"
+    lower = []  # each reason to lower the level; it drops one level however many there are
+    partial = covers is not None and covers[1] and covers[0] / covers[1] < PARTIAL_BELOW
+    if partial:
+        of = f"of the {covers[1]}{f' {pool}' if pool else ''} (partial)"
+        if covers[0] == n:
+            count += f" {of}"  # "3 salary-covered postings of the 45 relevant (partial)"
+        else:
+            lower.append(f"{covers[0]} {of}")
     if widened:
-        why.append("includes postings from a wider area")
+        lower.append("includes postings from a wider area")
     if unread_share >= UNREAD_FROM:
-        why.append(f"{unread_share:.0%} of postings could not be read")
-    if len(why) > 1:
+        lower.append(f"{unread_share:.0%} of postings could not be read")
+    if partial or lower:
         level = max(0, level - 1)
-    return _LEVELS[level], "; ".join(why)
+    return _LEVELS[level], "; ".join([count, *lower])
 
 
 # --- Formatting: every value the text shows is a string made here ---------------------------
@@ -91,14 +100,18 @@ def counts(items: Iterable[Count]) -> str:
 
 
 def skill_counts(items: Iterable[Count]) -> str:
-    """'SQL (5)'; when fewer employers than postings: 'AI (2 postings, 1 employer)' (D84)."""
+    """'SQL (5)'; when fewer employers than postings: 'AI (2 postings, 1 employer)' (D84); a broad
+    area says so: 'Analytics (3 postings; a broad area)' (D96)."""
 
     def one(c: Count) -> str:
+        broad = is_broad_area(c.name)
         if c.employers is not None and c.employers < c.postings:
-            return (
-                f"{c.name} ({c.postings} postings, {c.employers} employer{'' if c.employers == 1 else 's'})"
-            )
-        return f"{c.name} ({c.postings})"
+            counts = f"{c.postings} postings, {c.employers} employer{'' if c.employers == 1 else 's'}"
+        elif broad:
+            counts = f"{c.postings} posting{'' if c.postings == 1 else 's'}"
+        else:
+            return f"{c.name} ({c.postings})"
+        return f"{c.name} ({counts}{'; a broad area' if broad else ''})"
 
     return ", ".join(one(c) for c in items)
 
@@ -176,12 +189,37 @@ def hiring_outlook(
         f"{MANY_EMPLOYERS - 1} Competitive, {MANY_EMPLOYERS} or more Hard to fill)"
     ]
     reason = ["{employers_30d} employers posted this job in {place} in the last {pace_window}"]
+    base = LABELS[level]
+    base_reason = (
+        f"{at_least or f'{employers} employers'} posted this job in {place} in the {PACE_WINDOW_DAYS} days "
+        f"before the newest posting; the configured ranges are under {FEW_EMPLOYERS} Favourable, "
+        f"{FEW_EMPLOYERS}-{MANY_EMPLOYERS - 1} Competitive and {MANY_EMPLOYERS} or more Hard to fill"
+    )
     if stats.evidence == 0:
         steps.append("no postings for this job were found, so the label is a default, not evidence")
+        base_reason += " (no postings for this job were found, so this is a default, not evidence)"
+    adjustments: list[str] = []
+
+    def move(by: int, why: str) -> None:
+        """One step harder (+1) or easier (-1), within the three labels, and say what it did."""
+        nonlocal level
+        after = min(2, max(0, level + by))
+        way, end = ("harder", "hardest") if by > 0 else ("easier", "easiest")
+        if after == level:
+            adjustments.append(
+                f"{why}: one level {way}, but {LABELS[level]} is already the {end}, so no change"
+            )
+        else:
+            adjustments.append(f"{why}: one level {way} ({LABELS[level]} → {LABELS[after]})")
+        level = after
 
     top = stats.top_employers[0] if stats.top_employers else None
     if top is not None and top.share >= CONCENTRATED and level > 0:
-        level -= 1
+        move(
+            -1,
+            f"One employer, {top.name}, has {top.share:.0%} of the postings (bulk hiring rather than many "
+            f"competing; the configured threshold is {CONCENTRATED:.0%})",
+        )
         values |= {"top_employer": top.name, "top_employer_share": percent(top.share)}
         steps.append(
             f"{top.name} has {top.share:.0%} of the postings: one employer's bulk hiring rather than "
@@ -190,7 +228,7 @@ def hiring_outlook(
         reason.append("{top_employer} alone has {top_employer_share} of the postings")
 
     if request.seniority in ("senior", "lead"):
-        level = min(2, level + 1)
+        move(+1, f"A {request.seniority} hire, which the rule assumes is scarcer")
         values["level"] = request.seniority
         steps.append(
             f"a {request.seniority} hire: experienced people are scarcer (an assumption), so one step harder"
@@ -199,11 +237,27 @@ def hiring_outlook(
 
     pace = stats.share_last_7_days
     pace_base = stats.listed_matches or stats.postings_last_30_days  # Adzuna's count when sampled
+    # What the share is of: the source's own counts for a sampled market (D88), else our postings.
+    pool = (
+        f"the ads listed for the title in the last {PACE_WINDOW_DAYS} days (the source's own counts)"
+        if stats.listed_matches
+        else f"the relevant postings from the last {PACE_WINDOW_DAYS} days"
+    )
+    activity = f"Not used: fewer than {PACE_MIN_POSTINGS} dated postings in the last {PACE_WINDOW_DAYS} days"
     if pace is not None and pace_base >= PACE_MIN_POSTINGS:
         steady = RECENT_DAYS / PACE_WINDOW_DAYS  # the share if hiring were spread evenly
         values |= {"recent_pace": percent(pace), "recent": f"{RECENT_DAYS} days", "steady": percent(steady)}
+        share = (
+            f"{pace:.0%} of {pool} appeared in the last {RECENT_DAYS} days; the configured high-activity "
+            f"threshold is {HOT_PACE:.0%} (steady hiring would give about {steady:.0%})"
+        )
+        activity = f"{'High' if pace >= HOT_PACE else 'Normal'}: {share}"
         if pace >= HOT_PACE:
-            level = min(2, level + 1)
+            move(
+                +1,
+                "Recent activity is high, which the configured rule reads as more employers competing for "
+                "the same people (it does not show that hiring is harder)",
+            )
             steps.append(
                 f"{pace:.0%} of the last {PACE_WINDOW_DAYS} days' postings appeared in the last "
                 f"{RECENT_DAYS} days ({HOT_PACE:.0%} or more; steady hiring gives about {steady:.0%}), "
@@ -218,7 +272,9 @@ def hiring_outlook(
     else:
         steps.append(f"pace not used: fewer than {PACE_MIN_POSTINGS} dated postings in the last 30 days")
 
-    label, _ = confidence(stats.evidence, unread_share=unread_share)
+    label, why = confidence(
+        stats.evidence, unread_share=unread_share, what=("relevant posting", "relevant postings")
+    )
     capped: Confidence = "medium" if label == "high" else label  # demand only: we cannot see supply
     return Outlook(
         label=LABELS[level],
@@ -227,6 +283,12 @@ def hiring_outlook(
         values=values,
         steps=steps,
         reason="; ".join(reason) + ".",
+        base=base,
+        base_reason=base_reason,
+        activity=activity,
+        adjustments=adjustments,
+        basis=f"{why} from {number(stats.employers)} employers; never above medium, because postings show "
+        "demand, not how many candidates there are",
     )
 
 
@@ -268,8 +330,18 @@ def build_facts(
         )
 
     evidence = number(n)
-    values = {"evidence": evidence, "read": number(market.read), "employers": number(market.employers)}
-    statement = "Of the {read} postings read, {evidence} are this job, from {employers} employers."
+    relevant = ("relevant posting", "relevant postings")  # the evidence: every figure is about them
+    values = {
+        "evidence": evidence,
+        "read": number(market.read),
+        "employers": number(market.employers),
+        "salary_covered": number(market.salary_disclosed),  # for the summary: how strong pay is
+        "skill_covered": number(market.skills_named_in),  # and skills
+    }
+    statement = (
+        "Of the {read} postings read, {evidence} are relevant (this job at the requested level), "
+        "from {employers} employers."
+    )
     first = attempts[0] if attempts else None
     listed = first.queries[0].total_matches if first and first.queries else None
     offline = offline_source(attempts) is not None
@@ -280,8 +352,12 @@ def build_facts(
             if offline
             else "Adzuna lists {listed} ads with {role} in the title"
         )
-        statement = listing + " in {place} for the last {window}. " + statement
-    add("demand", "Demand and volume", statement, values, n, market.evidence_ids)
+        # Relevant first, the listing after and "separately": it is not a total they are part of (D96).
+        statement += (
+            " Separately, " + listing + " in {place} for the last {window}, counted before duplicates are "
+            "removed or any ad is read."
+        )
+    add("demand", "Demand and volume", statement, values, n, market.evidence_ids, what=relevant)
 
     if local is not None:
         values = {
@@ -298,6 +374,7 @@ def build_facts(
             local.evidence,
             local.evidence_ids,
             widened=False,
+            what=relevant,
         )
 
     if market.top_employers:
@@ -315,6 +392,7 @@ def build_facts(
             values,
             n,
             {i for c in top for i in c.ids},
+            what=relevant,
         )
 
     if market.listed_matches:  # sampled: the pages we read cannot show the market's age (D88)
@@ -354,7 +432,7 @@ def build_facts(
                 " {pace} of the postings from the last {pace_window} appeared in the last {recent}; "
                 "steady hiring would give about {steady}."
             )
-        add("recency", "How recent", statement, values, n, market.evidence_ids)
+        add("recency", "How recent", statement, values, n, market.evidence_ids, what=relevant)
 
     band = market.salary
     if band is not None:
@@ -365,6 +443,7 @@ def build_facts(
             "pay_n": number(band.disclosed),
             "pay_basis": "the middle 50%" if band.basis == "p25-p75" else "the full range",
             "disclosed_share": percent(market.salary_disclosed / n),
+            "evidence": evidence,
         }
         detail = "{pay_basis} of {pay_n} salaries, median {pay_median}"
         detail += _left_out(market, values)
@@ -372,11 +451,13 @@ def build_facts(
             "pay",
             "Pay",
             "Where employers disclose pay, it runs from {pay_low} to {pay_high} a year (" + detail + "). "
-            "{disclosed_share} of the postings disclose pay.",
+            "{disclosed_share} of the {evidence} relevant postings disclose pay.",
             values,
             band.disclosed,
             band.ids,
             covers=(market.salary_disclosed, n),
+            what=("salary-covered posting", "salary-covered postings"),
+            pool="relevant",
         )
     else:
         values = {"disclosed": number(market.salary_disclosed), "evidence": evidence}
@@ -387,18 +468,18 @@ def build_facts(
                 "min_salaries": number(policy.min_disclosed_salaries),
             }
             statement = (
-                "{disclosed} of the {evidence} postings disclose a salary, but only {usable} look like "
-                "comparable annual figures (" + _left_out(market, values).lstrip("; ") + "), too few for a "
-                "pay band (the minimum is {min_salaries})."
+                "{disclosed} of the {evidence} relevant postings disclose a salary, but only {usable} look "
+                "like comparable annual figures (" + _left_out(market, values).lstrip("; ") + "), too few "
+                "for a pay band (the minimum is {min_salaries})."
             )
         elif market.salary_disclosed:
             values["min_salaries"] = number(policy.min_disclosed_salaries)
             statement = (
-                "Only {disclosed} of the {evidence} postings disclose a salary, too few for a pay band "
-                "(the minimum is {min_salaries})."
+                "Only {disclosed} of the {evidence} relevant postings disclose a salary, too few for a pay "
+                "band (the minimum is {min_salaries})."
             )
         else:
-            statement = "None of the {evidence} postings disclose a salary, so there is no pay band."
+            statement = "None of the {evidence} relevant postings disclose a salary, so there is no pay band."
         add(
             "pay",
             "Pay",
@@ -407,6 +488,8 @@ def build_facts(
             market.salary_disclosed,
             market.salary_disclosed_ids,
             covers=(market.salary_disclosed, n),
+            what=("salary-covered posting", "salary-covered postings"),
+            pool="relevant",
         )
 
     named = market.skills_named_in
@@ -416,20 +499,24 @@ def build_facts(
         add(
             "skills",
             "Skills",
-            "{skills_named_in} of the {evidence} postings name skills; the most requested are {top_skills}.",
+            "{skills_named_in} of the {evidence} relevant postings name skills; the most requested are "
+            "{top_skills}.",
             values,
             named,
             {i for c in top for i in c.ids},
             covers=(named, n),
+            what=("skill-covered posting", "skill-covered postings"),
+            pool="relevant",
         )
     else:
         add(
             "skills",
             "Skills",
-            "None of the {evidence} postings name a skill in the part of the ad Adzuna shows.",
+            "None of the {evidence} relevant postings name a skill in the part of the ad Adzuna shows.",
             {"evidence": evidence},
             0,
             [],
+            what=("skill-covered posting", "skill-covered postings"),
         )
 
     known = {k: v for k, v in market.seniority_mix.items() if k != "unknown"}
@@ -451,6 +538,8 @@ def build_facts(
             stated,
             {i for level in known for i in market.level_ids.get(level, [])},
             covers=(stated, market.same_job),
+            what=("posting stating a level", "postings stating a level"),
+            pool="for this job at any level",
         )
 
     if market.titles:
@@ -462,6 +551,7 @@ def build_facts(
             values,
             n,
             {i for c in market.titles[:3] for i in c.ids},
+            what=relevant,
         )
 
     modes = {k: v for k, v in market.work_mode_mix.items() if k != "unknown"}
@@ -482,6 +572,8 @@ def build_facts(
             stated,
             {i for mode in modes for i in market.work_mode_ids.get(mode, [])},
             covers=(stated, n),
+            what=("posting stating a work mode", "postings stating a work mode"),
+            pool="relevant",
         )
     return facts
 
@@ -516,11 +608,12 @@ def lead_skills(market: MarketStats) -> tuple[list[Count], str]:
     if not named:
         return [], "no posting names a skill in the part of the ad Adzuna shows, so there is no list"
     if not lead:
-        return [], f"no skill is named by two or more employers ({named} of {n} postings name any){dropped}"
+        some = f"{named} of the {n} relevant postings name any"
+        return [], f"no skill is named by two or more employers ({some}){dropped}"
     level, _ = confidence(named, covers=(named, n))
     if level == "low":
-        return lead, f"directional: only {named} of {n} postings name a skill{dropped}"
-    return lead, f"named in {named} of {n} postings ({level} confidence){dropped}"
+        return lead, f"directional: only {named} of the {n} relevant postings name a skill{dropped}"
+    return lead, f"named in {named} of the {n} relevant postings ({level} confidence){dropped}"
 
 
 # --- The frame ------------------------------------------------------------------------------
@@ -637,13 +730,17 @@ def summary_template(status: EvidenceStatus, facts: Sequence[Fact], widened: boo
         )
     where = "in and around {place}" if widened else "in {place}"
     text = (
-        "{evidence} of the {read} postings read are {role} jobs " + where + ", from {employers} employers. "
+        "{evidence} of the {read} postings read are relevant {role} postings " + where + ", from "
+        "{employers} employers; the brief's rule rates the hiring outlook {outlook}. "
     )
-    text += "The hiring outlook is {outlook}."
     if any(f.id == "pay" and "pay_low" in f.values for f in facts):
-        text += " Where pay is disclosed, it runs from {pay_low} to {pay_high} a year."
+        text += (
+            "Where pay is disclosed ({salary_covered} of them), it runs from {pay_low} to {pay_high} a year; "
+            "{skill_covered} name a skill."
+        )
     else:
-        text += " Too few postings disclose pay for a salary band."
+        text += "Too few of them disclose pay for a salary band ({salary_covered} do); "
+        text += "{skill_covered} name a skill."
     return text
 
 

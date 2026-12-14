@@ -295,6 +295,8 @@ def audit(
         "same_job": number(len(same_job)),
         "disclosed": number(len(paid)),
         "skills_named_in": number(len(naming)),
+        "salary_covered": number(len(paid)),  # the relevant postings with an employer-disclosed salary
+        "skill_covered": number(len(naming)),  # the relevant postings naming a skill
     }
     if attempts and attempts[0].queries and attempts[0].queries[0].total_matches is not None:
         expected["listed"] = number(attempts[0].queries[0].total_matches)

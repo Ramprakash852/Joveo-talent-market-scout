@@ -87,6 +87,21 @@ def test_partial_coverage_a_wider_area_or_unread_postings_lower_it_one_level(rul
     assert level == "medium" and why.startswith("40 postings; ")
 
 
+def test_a_partial_finding_is_lowered_whichever_way_its_basis_is_worded():
+    # The basis names the population ("12 skill-covered postings of the 48 relevant"); the level
+    # must not depend on how many phrases that takes (a regression: wording once decided it).
+    assert confidence(12, covers=(12, 48)) == ("low", "12 postings of the 48 (partial)")
+    level, why = confidence(
+        3, covers=(3, 45), what=("salary-covered posting", "salary-covered postings"), pool="relevant"
+    )
+    assert (level, why) == ("low", "3 salary-covered postings of the 45 relevant (partial)")
+    level, why = confidence(
+        4, covers=(5, 45), what=("salary-covered posting", "salary-covered postings"), pool="relevant"
+    )
+    assert (level, why) == ("low", "4 salary-covered postings; 5 of the 45 relevant (partial)")
+    assert confidence(12, covers=(30, 48))[0] == "medium"  # not partial: not lowered
+
+
 def test_several_reasons_still_lower_it_only_once_and_never_below_low():
     assert confidence(40, covers=(40, 100), widened=True, unread_share=0.5)[0] == "medium"
     assert confidence(5, widened=True)[0] == "low"
@@ -144,6 +159,57 @@ def test_no_postings_gives_a_default_label_that_says_so():
     assert any("a default, not evidence" in step for step in outlook.steps)
 
 
+# --- The outlook's parts (D96): base, recent activity, adjustments, final label, confidence ----
+def test_a_hot_pace_moves_competitive_to_hard_to_fill_and_says_it_is_the_rule_not_a_fact():
+    outlook = hiring_outlook(REQUEST, stats(share_last_7_days=0.40, employers_last_30_days=40), "Bangalore")
+    assert (outlook.base, outlook.label, outlook.confidence) == ("Competitive", "Hard to fill", "medium")
+    assert outlook.base_reason.startswith("40 employers posted this job in Bangalore in the 30 days")
+    assert "under 10 Favourable, 10-74 Competitive and 75 or more Hard to fill" in outlook.base_reason
+    assert outlook.activity.startswith("High: 40% of the relevant postings from the last 30 days appeared")
+    assert "threshold is 40%" in outlook.activity
+    [moved] = outlook.adjustments
+    assert moved.endswith("one level harder (Competitive → Hard to fill)")
+    assert "it does not show that hiring is harder" in moved
+
+
+def test_normal_activity_makes_no_adjustment_and_the_base_stands():
+    outlook = hiring_outlook(REQUEST, stats(employers_last_30_days=5), "Bangalore")
+    assert outlook.base == outlook.label == "Favourable"
+    assert outlook.activity.startswith("Normal: 34% of") and outlook.adjustments == []
+
+
+def test_a_move_past_the_end_of_the_scale_says_so_instead_of_claiming_a_change():
+    hot = stats(employers_last_30_days=80, share_last_7_days=0.5)
+    outlook = hiring_outlook(REQUEST, hot, "Bangalore")
+    assert (outlook.base, outlook.label) == ("Hard to fill", "Hard to fill")
+    assert outlook.adjustments[0].endswith("but Hard to fill is already the hardest, so no change")
+
+
+def test_a_dominant_employer_is_an_easier_adjustment_with_its_threshold():
+    outlook = hiring_outlook(REQUEST, stats(top_employers=[count("Bulk Co", 30)]), "Bangalore")
+    [moved] = outlook.adjustments
+    assert moved.startswith("One employer, Bulk Co, has 62% of the postings")
+    assert moved.endswith("one level easier (Competitive → Favourable)") and "threshold is 50%" in moved
+
+
+def test_two_moves_are_listed_in_order_and_the_final_label_is_their_result():
+    senior = REQUEST.model_copy(update={"seniority": "senior"})
+    outlook = hiring_outlook(senior, stats(employers_last_30_days=5, share_last_7_days=0.5), "Bangalore")
+    assert outlook.base == "Favourable" and outlook.label == "Hard to fill"
+    assert [a.rsplit("(", 1)[1] for a in outlook.adjustments] == [
+        "Favourable → Competitive)", "Competitive → Hard to fill)",
+    ]  # fmt: skip
+
+
+def test_unused_activity_says_why_and_the_basis_names_relevant_postings():
+    thin = stats(postings_last_30_days=9, share_last_7_days=0.9, employers_last_30_days=9, evidence=9)
+    outlook = hiring_outlook(REQUEST, thin, "Bangalore")
+    assert outlook.activity == "Not used: fewer than 10 dated postings in the last 30 days"
+    assert outlook.basis.startswith("9 relevant postings from 43 employers; never above medium")
+    sampled = hiring_outlook(REQUEST, stats(listed_matches=200), "Bangalore")
+    assert "of the ads listed for the title in the last 30 days (the source's own counts)" in sampled.activity
+
+
 # --- Facts -----------------------------------------------------------------------------------
 def test_bangalore_facts_carry_python_numbers_confidence_and_ids():
     facts = {f.id: f for f in build_facts(REQUEST, POLICY, stats(), None, [attempt()])}
@@ -155,13 +221,18 @@ def test_bangalore_facts_carry_python_numbers_confidence_and_ids():
         "employers": "43",
         "listed": "66",
         "window": "30 days",
+        "salary_covered": "5",  # for the summary: how strong pay and skills are (audited)
+        "skill_covered": "12",
     }
     assert (demand.confidence, demand.postings, len(demand.ids)) == ("high", 48, 48)
     assert facts["pay"].values["pay_low"] == "INR 600,000" and facts["pay"].confidence == "low"
     assert facts["pay"].ids == ["s1", "s2", "s3", "s4", "s5"]
+    assert facts["pay"].statement.endswith(
+        "{disclosed_share} of the {evidence} relevant postings disclose pay."
+    )
     assert (facts["skills"].confidence, facts["skills"].basis) == (
         "low",
-        "12 postings; covers 12 of 48 (partial)",
+        "12 skill-covered postings of the 48 relevant (partial)",
     )
     assert facts["seniority"].values["level_mix"] == "15 senior, 3 mid, 2 lead"
     assert "work_mode" not in facts  # stated in only 2 postings: a run note, not an insight
@@ -171,7 +242,7 @@ def test_no_band_and_no_skills_are_stated_honestly():
     market = stats(salary=None, salary_disclosed=2, skills_named_in=0, skills=[])
     facts = {f.id: f for f in build_facts(REQUEST, POLICY, market, None, [])}
     assert "too few for a pay band" in facts["pay"].statement and facts["pay"].values["disclosed"] == "2"
-    assert facts["skills"].statement.startswith("None of the {evidence} postings name a skill")
+    assert facts["skills"].statement.startswith("None of the {evidence} relevant postings name a skill")
     assert "listed" not in facts["demand"].values  # no search recorded: no Adzuna total to quote
 
 
@@ -205,7 +276,7 @@ def test_title_options_are_the_requested_role_then_titles_used_twice():
 def test_lead_skills_are_named_twice_or_more_and_say_how_far_to_trust_them():
     skills, note = lead_skills(stats())
     assert [s.name for s in skills] == ["SQL", "Business Intelligence"]  # Python named once: left out
-    assert note == "directional: only 12 of 48 postings name a skill"
+    assert note == "directional: only 12 of the 48 relevant postings name a skill"
     assert lead_skills(stats(skills_named_in=0, skills=[]))[0] == []
 
 
@@ -278,7 +349,7 @@ def test_left_out_salaries_are_named_in_the_pay_finding():
     no_band = stats(salary=None, salary_disclosed=4, salary_not_annual_ids=["a", "b"])
     pay = next(f for f in build_facts(REQUEST, POLICY, no_band, None, []) if f.id == "pay")
     assert pay.statement.startswith(
-        "{disclosed} of the {evidence} postings disclose a salary, but only {usable}"
+        "{disclosed} of the {evidence} relevant postings disclose a salary, but only {usable}"
     )
     assert pay.values["usable"] == "2"
 
@@ -296,7 +367,10 @@ def test_lead_skills_need_two_employers_and_say_what_was_left_out():
     top = next(f for f in build_facts(REQUEST, POLICY, market, None, []) if f.id == "skills").values[
         "top_skills"
     ]
-    assert top == "SQL (5 postings, 4 employers), AI (2 postings, 1 employer)"
+    # D96: a broad area is marked, and still counted
+    assert (
+        top == "SQL (5 postings, 4 employers), AI (2 postings, 1 employer; a broad area)"
+    )  # D96: marked, still counted
 
 
 def test_another_currency_keeps_the_employers_figures_and_converts_only_the_band():
@@ -395,10 +469,13 @@ def test_an_offline_replay_says_so_and_never_calls_the_saved_counts_adzunas():
         "on 2026-12-13), not from Adzuna today, so counts describe the saved ads, not the market."
     )
     demand = next(f for f in frame.facts if f.id == "demand")
-    assert demand.statement.startswith("{listed} saved ads have {role} in the title in {place}")
+    assert " Separately, {listed} saved ads have {role} in the title in {place}" in demand.statement
     live = frame_brief(REQUEST, POLICY, stats(), None, [attempt()])
     assert not live.offline and live.banner is None
-    assert next(f for f in live.facts if f.id == "demand").statement.startswith("Adzuna lists {listed} ads")
+    assert next(f for f in live.facts if f.id == "demand").statement.endswith(
+        " Separately, Adzuna lists {listed} ads with {role} in the title in {place} for the last {window}, "
+        "counted before duplicates are removed or any ad is read."
+    )
 
 
 def test_an_offline_replay_that_finds_nothing_says_it_proves_nothing_about_the_market():
